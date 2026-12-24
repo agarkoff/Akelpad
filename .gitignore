@@ -1,0 +1,20 @@
+# Build artifacts
+**/bin/
+**/obj/
+.vs/
+*.exe
+*.pdb
+*.obj
+*.res
+*.ipdb
+*.iobj
+*.tlog
+*.recipe
+*.lastbuildstate
+*.suo
+*.user
+
+# Original release archives (kept outside the repository)
+*.zip
+*.7z
+*.tar.gz

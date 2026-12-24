@@ -1,0 +1,57 @@
+# myAkelPad 3.0
+
+Современная переработка старого Win32-редактора `myAkelPad 2.10` под Windows 10/11.
+
+## Что изменилось
+
+- **Подсветка синтаксиса** на основе лексера, написанного с нуля (без внешних библиотек).
+- **Темы IntelliJ IDEA**: `IDEA Light` и `IDEA Dark` (переключаются в меню `Вид → Тема`).
+- **Основные языки**: C, C++, C#, Java, Kotlin, Scala, Groovy, Python, JavaScript, TypeScript,
+  PHP, Go, Rust, Swift, Dart, Ruby, Lua, Perl, Bash/Shell, PowerShell, SQL, HTML, XML, CSS,
+  SCSS/LESS, JSON, YAML, Markdown, INI, TOML, Batch, Pascal/Delphi, Assembler, Objective-C,
+  Dockerfile, Makefile. Язык определяется по расширению/имени файла или shebang; его можно
+  выбрать вручную в меню `Вид → Язык`.
+- **Unicode-приложение** (UTF-16 внутри, UTF-8/UTF-16/ANSI при открытии и сохранении).
+- **RichEdit 4.1** (`Msftedit.dll`, класс `RICHEDIT50W`) вместо устаревшего `RICHED20.DLL`.
+- **Современный набор компонентов**: Visual Studio 2022 (`v143`), разметка `myAkelpad.vcxproj`,
+  манифест с поддержкой Windows 10/11, Common Controls v6 и DPI-awareness.
+- **Удалены устаревшие вещи**: проект VS2008 (`.vcproj`/`.suo`/`.user`), `windres`/`make.bat`,
+  опасный `rewrite.bat` (подмена системного `notepad.exe`), старые сборки `Debug`/`Release`,
+  ANSI-версия RichEdit, ручные кодовые страницы DOS-866/KOI8-R/UCS-2 и т.п.
+  Для старых русских файлов без BOM остаётся совместимое чтение в Windows-1251/ANSI.
+
+## Возможности редактора
+
+- Открытие, сохранение, «Сохранить как», переоткрытие, недавние файлы, drag-and-drop.
+- Отмена/повтор, буфер обмена, поиск и замена (с escape-последовательностями и заменой в выделении),
+  переход к строке.
+- Перенос по словам, сохранение отступов при Enter, табуляция/снятие отступа для выделенных строк.
+- Выбор шрифта и ширины табуляции, печать и параметры страницы.
+- Кодировки: UTF-8, UTF-8 с BOM, UTF-16 LE/BE, ANSI; переводы строк Windows/Unix.
+
+## Сборка
+
+Требуется Visual Studio 2022 с компонентами «Разработка классических приложений на C++»
+и Windows SDK 10.
+
+```powershell
+MSBuild .\myAkelpad.sln /p:Configuration=Release /p:Platform=x64
+```
+
+Готовый исполняемый файл: `bin\x64\Release\myAkelpad.exe` (в корне также лежит собранная копия
+`myAkelpad.exe`). Поддерживаются конфигурации `Debug`/`Release` для `Win32` и `x64`.
+
+## Структура исходников
+
+| Файл | Назначение |
+| --- | --- |
+| `main.cpp` | точка входа, главное окно, меню, статусная строка, команды |
+| `editor_core.cpp` | форматирование RichEdit через TOM, файловый ввод-вывод, настройки, подсветка |
+| `editor_ui.cpp` | поиск/замена, диалоги, табуляция, печать, контекстное меню |
+| `syntax_defs.cpp` | таблица языков и ключевых слов |
+| `syntax_generic.cpp` | универсальный лексер (C-подобные, скриптовые, Pascal, Batch и др.) |
+| `syntax_markup.cpp` | HTML/XML (включая встроенные JS/CSS) и CSS/SCSS |
+| `syntax_data.cpp` | JSON, YAML, INI/TOML, Markdown |
+| `syntax_lexer.cpp` | инфраструктура лексера, строки, числа, словари слов |
+| `syntax.cpp` | темы IDEA Light/Dark, определение языка |
+| `akelpad.rc`, `resource.h` | русскоязычные меню, диалоги, акселераторы, иконка |

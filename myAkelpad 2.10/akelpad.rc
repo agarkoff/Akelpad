@@ -1,395 +1,238 @@
-//Microsoft Developer Studio generated resource script.
-//
+п»ї#pragma code_page(65001)
 #include "resource.h"
-
-#define APSTUDIO_READONLY_SYMBOLS
-/////////////////////////////////////////////////////////////////////////////
-//
-// Generated from the TEXTINCLUDE 2 resource.
-//
 #include "winresrc.h"
 
-/////////////////////////////////////////////////////////////////////////////
-#undef APSTUDIO_READONLY_SYMBOLS
-
-/////////////////////////////////////////////////////////////////////////////
-// Russian resources
-
-#if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_RUS)
-#ifdef _WIN32
 LANGUAGE LANG_RUSSIAN, SUBLANG_DEFAULT
-#pragma code_page(1251)
-#endif //_WIN32
 
 /////////////////////////////////////////////////////////////////////////////
-//
-// Menu
-//
+// Menus
 
-IDM_APPMENU MENU DISCARDABLE 
+IDM_APPMENU MENU
 BEGIN
-    POPUP "&Файл"
+    POPUP "&Р¤Р°Р№Р»"
     BEGIN
-        MENUITEM "Созд&ать\tCtrl+N",            IDM_FILE_NEW
-        MENUITEM "Создать в &новом окне\tShift+Ctrl+N", IDM_FILE_CREATENEW
-        MENUITEM "&Открыть...\tCtrl+O",         IDM_FILE_OPEN
-        MENUITEM "Открыть &заново\tShift+Ctrl+O", IDM_FILE_REOPEN
-        MENUITEM "&Сохранить\tF2",              IDM_FILE_SAVE
-        MENUITEM "Сохранить &как...\tShift+Ctrl+S", IDM_FILE_SAVEAS
+        MENUITEM "&РќРѕРІС‹Р№\tCtrl+N",                   IDM_FILE_NEW
+        MENUITEM "РќРѕРІРѕРµ &РѕРєРЅРѕ\tShift+Ctrl+N",        IDM_FILE_NEWWINDOW
+        MENUITEM "&РћС‚РєСЂС‹С‚СЊ...\tCtrl+O",              IDM_FILE_OPEN
+        MENUITEM "РџРµСЂРµРѕС‚РєСЂС‹С‚СЊ\tShift+Ctrl+O",        IDM_FILE_REOPEN
+        MENUITEM "&РЎРѕС…СЂР°РЅРёС‚СЊ\tF2",                   IDM_FILE_SAVE
+        MENUITEM "РЎРѕС…СЂР°РЅРёС‚СЊ &РєР°Рє...\tShift+Ctrl+S",  IDM_FILE_SAVEAS
         MENUITEM SEPARATOR
-        MENUITEM "П&араметры страницы...",      IDM_FILE_PAGESETUP
-        MENUITEM "&Печать...\tCtrl+P",          IDM_FILE_PRINT
+        MENUITEM "РџР°СЂР°РјРµС‚СЂС‹ &СЃС‚СЂР°РЅРёС†С‹...",           IDM_FILE_PAGESETUP
+        MENUITEM "&РџРµС‡Р°С‚СЊ...\tCtrl+P",               IDM_FILE_PRINT
         MENUITEM SEPARATOR
-        POPUP "&История"
+        POPUP "&РџРѕСЃР»РµРґРЅРёРµ С„Р°Р№Р»С‹"
         BEGIN
-            MENUITEM "(пусто)",                     0, GRAYED
+            MENUITEM "(РЅРµС‚)", 0, GRAYED
         END
         MENUITEM SEPARATOR
-        MENUITEM "В&ыход\tEsc",                 IDM_FILE_EXIT
+        MENUITEM "Р’&С‹С…РѕРґ\tEsc",                      IDM_FILE_EXIT
     END
-    POPUP "&Правка"
+    POPUP "&РџСЂР°РІРєР°"
     BEGIN
-        MENUITEM "&Отменить\tCtrl+Z",           IDM_EDIT_UNDO
-        MENUITEM "&Повторить\tShift+Ctrl+Z",    IDM_EDIT_REDO
+        MENUITEM "&РћС‚РјРµРЅРёС‚СЊ\tCtrl+Z",                IDM_EDIT_UNDO
+        MENUITEM "&Р’РµСЂРЅСѓС‚СЊ\tShift+Ctrl+Z",           IDM_EDIT_REDO
         MENUITEM SEPARATOR
-        MENUITEM "&Вырезать\tCtrl+X",           IDM_EDIT_CUT
-        MENUITEM "&Копировать\tCtrl+C",         IDM_EDIT_COPY
-        MENUITEM "Вст&авить\tCtrl+V",           IDM_EDIT_PASTE
-        MENUITEM "&Удалить\tDel",               IDM_EDIT_CLEAR
-        MENUITEM "В&ыделить всё\tCtrl+A",       IDM_EDIT_SELECTALL
-        MENUITEM "Вставить &символ\tCtrl+I",    IDM_EDIT_INSERTCHAR
+        MENUITEM "&Р’С‹СЂРµР·Р°С‚СЊ\tCtrl+X",                IDM_EDIT_CUT
+        MENUITEM "&РљРѕРїРёСЂРѕРІР°С‚СЊ\tCtrl+C",              IDM_EDIT_COPY
+        MENUITEM "Р’&СЃС‚Р°РІРёС‚СЊ\tCtrl+V",                IDM_EDIT_PASTE
+        MENUITEM "&РЈРґР°Р»РёС‚СЊ\tDel",                    IDM_EDIT_CLEAR
+        MENUITEM "Р’С‹РґРµР»РёС‚СЊ &РІСЃС‘\tCtrl+A",            IDM_EDIT_SELECTALL
         MENUITEM SEPARATOR
-        MENUITEM "П&еренос по словам\tCtrl+W",  IDM_EDIT_WRAP
-        MENUITEM "Со&хранять отступы слева\tCtrl+L", IDM_EDIT_KEEPSPACE
+        MENUITEM "РџРµСЂРµРЅРѕСЃ РїРѕ &СЃР»РѕРІР°Рј\tCtrl+W",       IDM_EDIT_WRAP
+        MENUITEM "РЎРѕС…СЂР°РЅСЏС‚СЊ &РѕС‚СЃС‚СѓРїС‹\tCtrl+L",       IDM_EDIT_KEEPSPACE
     END
-    POPUP "По&иск"
+    POPUP "РџРѕ&РёСЃРє"
     BEGIN
-        MENUITEM "&Найти...\tCtrl+F",           IDM_SEARCH_FIND
-        MENUITEM "Найти &далее\tF3",            IDM_SEARCH_FINDNEXT
-        MENUITEM "Найти &в другом направлении\tShift+F3", 
-                                                IDM_SEARCH_FINDOTHER
-        MENUITEM "&Заменить...\tCtrl+R",        IDM_SEARCH_REPLACE
-        MENUITEM "&Перейти к строке...\tCtrl+G", IDM_SEARCH_GOTOLINE
+        MENUITEM "&РќР°Р№С‚Рё...\tCtrl+F",                IDM_SEARCH_FIND
+        MENUITEM "РќР°Р№С‚Рё &РґР°Р»РµРµ\tF3",                 IDM_SEARCH_FINDNEXT
+        MENUITEM "РќР°Р№С‚Рё &РЅР°Р·Р°Рґ\tShift+F3",           IDM_SEARCH_FINDOTHER
+        MENUITEM "&Р—Р°РјРµРЅРёС‚СЊ...\tCtrl+R",             IDM_SEARCH_REPLACE
+        MENUITEM "РџРµСЂРµР№С‚Рё Рє &СЃС‚СЂРѕРєРµ...\tCtrl+G",     IDM_SEARCH_GOTOLINE
     END
-    POPUP "&Кодировки"
+    POPUP "&Р’РёРґ"
     BEGIN
-        MENUITEM "Открыть как Windows-1251\tShift+Ctrl+W", 
-                                                IDM_CODEPAGE_OPENAS_ANSI
-        MENUITEM "Открыть как DOS-866\tShift+Ctrl+D", 
-                                                IDM_CODEPAGE_OPENAS_OEM
-        MENUITEM "Открыть как КОИ8-Р\tShift+Ctrl+K", IDM_CODEPAGE_OPENAS_KOI
-        POPUP "Открыть как Unicode"
+        MENUITEM "РџРѕРґСЃРІРµС‚РєР° &СЃРёРЅС‚Р°РєСЃРёСЃР°",            IDM_VIEW_HIGHLIGHT
+        MENUITEM SEPARATOR
+        POPUP "&РЇР·С‹Рє"
         BEGIN
-            MENUITEM "UCS-2 little endian (стандартная)\tShift+Ctrl+U", 
-                                                    IDM_CODEPAGE_OPENAS_UNICODE_UCS2_LE
-
-            MENUITEM "UCS-2 big endian",            IDM_CODEPAGE_OPENAS_UNICODE_UCS2_BE
-
-            MENUITEM "UTF-8",                       IDM_CODEPAGE_OPENAS_UNICODE_UTF8
-
+            MENUITEM "РђРІС‚РѕРѕРїСЂРµРґРµР»РµРЅРёРµ",              IDM_LANG_BASE
         END
-        MENUITEM "Открыть как...",              IDM_CODEPAGE_OPENAS
-        MENUITEM SEPARATOR
-        MENUITEM "Сохранить в Windows-1251\tF5", IDM_CODEPAGE_SAVEIN_ANSI
-        MENUITEM "Сохранить в DOS-866\tF6",     IDM_CODEPAGE_SAVEIN_OEM
-        MENUITEM "Сохранить в КОИ8-Р\tF7",      IDM_CODEPAGE_SAVEIN_KOI
-        POPUP "Сохранить в Unicode"
+        POPUP "&РўРµРјР°"
         BEGIN
-            MENUITEM "UCS-2 little endian (стандартная)", 
-                                                    IDM_CODEPAGE_SAVEIN_UNICODE_UCS2_LE
-
-            MENUITEM "UCS-2 big endian",            IDM_CODEPAGE_SAVEIN_UNICODE_UCS2_BE
-
-            MENUITEM "UTF-8",                       IDM_CODEPAGE_SAVEIN_UNICODE_UTF8
-
-        END
-        MENUITEM "Сохранить в...",              IDM_CODEPAGE_SAVEIN
-        MENUITEM SEPARATOR
-        MENUITEM "Добавлять метку UTF-8",           IDM_CODEPAGE_SIGNATURE_UTF8
-        MENUITEM SEPARATOR
-        POPUP "Формат новой строки"
-        BEGIN
-            MENUITEM "DOS/Windows (0Dh, 0Ah)",      IDM_CODEPAGE_NEWLINE_WIN
-            MENUITEM "Unix (0Ah)",                  IDM_CODEPAGE_NEWLINE_UNIX
-
+            MENUITEM "IDEA Light",                   IDM_VIEW_THEME_LIGHT
+            MENUITEM "IDEA Dark",                    IDM_VIEW_THEME_DARK
         END
     END
-    POPUP "&Настройки"
+    POPUP "&РљРѕРґРёСЂРѕРІРєР°"
     BEGIN
-        MENUITEM "&Шрифт...",                   IDM_SETTINGS_FONT
-        MENUITEM "&Фон...",                     IDM_SETTINGS_BG
-        MENUITEM "&Табуляция...",               IDM_SETTINGS_TAB
-        MENUITEM "&Разделители слов...",        IDM_SETTINGS_DELIMITERS
+        POPUP "РћС‚РєСЂС‹С‚СЊ &РєР°Рє"
+        BEGIN
+            MENUITEM "РђРІС‚РѕРѕРїСЂРµРґРµР»РµРЅРёРµ",              IDM_ENCODING_OPEN_AUTO
+            MENUITEM "UTF-8",                        IDM_ENCODING_OPEN_UTF8
+            MENUITEM "UTF-16 LE",                    IDM_ENCODING_OPEN_UTF16LE
+            MENUITEM "UTF-16 BE",                    IDM_ENCODING_OPEN_UTF16BE
+            MENUITEM "ANSI (СЃРёСЃС‚РµРјРЅР°СЏ)",             IDM_ENCODING_OPEN_ANSI
+        END
+        POPUP "РЎРѕС…СЂР°РЅРёС‚СЊ &РІ"
+        BEGIN
+            MENUITEM "UTF-8\tF6",                        IDM_ENCODING_SAVE_UTF8
+            MENUITEM "UTF-8 СЃ BOM\tF7",                  IDM_ENCODING_SAVE_UTF8BOM
+            MENUITEM "UTF-16 LE",                        IDM_ENCODING_SAVE_UTF16LE
+            MENUITEM "ANSI (СЃРёСЃС‚РµРјРЅР°СЏ)\tF5",             IDM_ENCODING_SAVE_ANSI
+        END
         MENUITEM SEPARATOR
-        MENUITEM "Не &открывать файл дважды",   IDM_SETTINGS_NOMULTIOPEN
-        MENUITEM "Поддержка &азиатских символов (медленнее)",   IDM_SETTINGS_ASIAN
+        POPUP "РџРµСЂРµРІРѕРґ &СЃС‚СЂРѕРєРё"
+        BEGIN
+            MENUITEM "Windows (CRLF)",               IDM_NEWLINE_WIN
+            MENUITEM "Unix (LF)",                    IDM_NEWLINE_UNIX
+        END
     END
-    POPUP "&Справка"
+    POPUP "&РќР°СЃС‚СЂРѕР№РєРё"
     BEGIN
-        MENUITEM "&О программе",                IDM_HELP_ABOUT
+        MENUITEM "&РЁСЂРёС„С‚...",                        IDM_SETTINGS_FONT
+        MENUITEM "&РўР°Р±СѓР»СЏС†РёСЏ...",                    IDM_SETTINGS_TAB
+        MENUITEM SEPARATOR
+        MENUITEM "РћС‚РєСЂС‹РІР°С‚СЊ РІ &РЅРѕРІРѕРј РѕРєРЅРµ",          IDM_SETTINGS_NEWWINDOW
+    END
+    POPUP "РЎ&РїСЂР°РІРєР°"
+    BEGIN
+        MENUITEM "&Рћ РїСЂРѕРіСЂР°РјРјРµ",                     IDM_HELP_ABOUT
     END
 END
 
-IDM_POPUP MENU DISCARDABLE 
+IDM_POPUP MENU
 BEGIN
     POPUP "Popup"
     BEGIN
-        MENUITEM "&Отменить",                   IDM_EDIT_UNDO
-        MENUITEM "&Повторить",                  IDM_EDIT_REDO
+        MENUITEM "&РћС‚РјРµРЅРёС‚СЊ",                        IDM_EDIT_UNDO
+        MENUITEM "&Р’РµСЂРЅСѓС‚СЊ",                         IDM_EDIT_REDO
         MENUITEM SEPARATOR
-        MENUITEM "&Вырезать",                   IDM_EDIT_CUT
-        MENUITEM "&Копировать",                 IDM_EDIT_COPY
-        MENUITEM "Вст&авить",                   IDM_EDIT_PASTE
-        MENUITEM "&Удалить",                    IDM_EDIT_CLEAR
+        MENUITEM "&Р’С‹СЂРµР·Р°С‚СЊ",                        IDM_EDIT_CUT
+        MENUITEM "&РљРѕРїРёСЂРѕРІР°С‚СЊ",                      IDM_EDIT_COPY
+        MENUITEM "Р’&СЃС‚Р°РІРёС‚СЊ",                        IDM_EDIT_PASTE
+        MENUITEM "&РЈРґР°Р»РёС‚СЊ",                         IDM_EDIT_CLEAR
         MENUITEM SEPARATOR
-        MENUITEM "В&ыделить всё",               IDM_EDIT_SELECTALL
+        MENUITEM "Р’С‹РґРµР»РёС‚СЊ &РІСЃС‘",                    IDM_EDIT_SELECTALL
     END
 END
 
+IDM_APPMENU ACCELERATORS
+BEGIN
+    "A",            IDM_EDIT_SELECTALL,    VIRTKEY, CONTROL, NOINVERT
+    "C",            IDM_EDIT_COPY,         VIRTKEY, CONTROL, NOINVERT
+    "F",            IDM_SEARCH_FIND,       VIRTKEY, CONTROL, NOINVERT
+    "G",            IDM_SEARCH_GOTOLINE,   VIRTKEY, CONTROL, NOINVERT
+    "H",            IDM_SEARCH_REPLACE,    VIRTKEY, CONTROL, NOINVERT
+    "L",            IDM_EDIT_KEEPSPACE,    VIRTKEY, CONTROL, NOINVERT
+    "N",            IDM_FILE_NEW,          VIRTKEY, CONTROL, NOINVERT
+    "N",            IDM_FILE_NEWWINDOW,    VIRTKEY, SHIFT, CONTROL, NOINVERT
+    "O",            IDM_FILE_OPEN,         VIRTKEY, CONTROL, NOINVERT
+    "O",            IDM_FILE_REOPEN,       VIRTKEY, SHIFT, CONTROL, NOINVERT
+    "P",            IDM_FILE_PRINT,        VIRTKEY, CONTROL, NOINVERT
+    "R",            IDM_SEARCH_REPLACE,    VIRTKEY, CONTROL, NOINVERT
+    "S",            IDM_FILE_SAVE,         VIRTKEY, CONTROL, NOINVERT
+    "S",            IDM_FILE_SAVEAS,       VIRTKEY, SHIFT, CONTROL, NOINVERT
+    "V",            IDM_EDIT_PASTE,        VIRTKEY, CONTROL, NOINVERT
+    "W",            IDM_EDIT_WRAP,         VIRTKEY, CONTROL, NOINVERT
+    "X",            IDM_EDIT_CUT,          VIRTKEY, CONTROL, NOINVERT
+    "Y",            IDM_NONMENU_DELLINE,   VIRTKEY, CONTROL, NOINVERT
+    "Z",            IDM_EDIT_UNDO,         VIRTKEY, CONTROL, NOINVERT
+    "Z",            IDM_EDIT_REDO,         VIRTKEY, SHIFT, CONTROL, NOINVERT
+    VK_ESCAPE,      IDM_FILE_EXIT,         VIRTKEY, NOINVERT
+    VK_F2,          IDM_FILE_SAVE,         VIRTKEY, NOINVERT
+    VK_F3,          IDM_SEARCH_FINDNEXT,   VIRTKEY, NOINVERT
+    VK_F3,          IDM_SEARCH_FINDOTHER,  VIRTKEY, SHIFT, NOINVERT
+    VK_F5,          IDM_ENCODING_SAVE_ANSI, VIRTKEY, NOINVERT
+    VK_F6,          IDM_ENCODING_SAVE_UTF8, VIRTKEY, NOINVERT
+    VK_F7,          IDM_ENCODING_SAVE_UTF8BOM, VIRTKEY, NOINVERT
+END
 
 /////////////////////////////////////////////////////////////////////////////
-//
 // Icon
-//
 
-// Icon with lowest ID value placed first to ensure application icon
-// remains consistent on all systems.
-IDI_ICON1               ICON    DISCARDABLE     "AKELPAD.ICO"
+IDI_ICON1 ICON "akelpad.ico"
 
 /////////////////////////////////////////////////////////////////////////////
-//
-// Accelerator
-//
+// Dialogs
 
-IDM_APPMENU ACCELERATORS MOVEABLE PURE 
+IDD_FIND DIALOGEX 0, 0, 250, 128
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_SETFONT
+CAPTION "РќР°Р№С‚Рё"
+FONT 9, "Segoe UI"
 BEGIN
-    "N",            IDM_FILE_CREATENEW,     VIRTKEY, SHIFT, CONTROL, 
-                                                    NOINVERT
-    "D",            IDM_CODEPAGE_OPENAS_OEM, VIRTKEY, SHIFT, CONTROL, 
-                                                    NOINVERT
-    "F",            IDM_SEARCH_FIND,        VIRTKEY, CONTROL, NOINVERT
-    "G",            IDM_SEARCH_GOTOLINE,    VIRTKEY, CONTROL, NOINVERT
-    "I",            IDM_EDIT_INSERTCHAR,    VIRTKEY, CONTROL, NOINVERT
-    "K",            IDM_CODEPAGE_OPENAS_KOI, VIRTKEY, SHIFT, CONTROL, 
-                                                    NOINVERT
-    "L",            IDM_EDIT_KEEPSPACE,     VIRTKEY, CONTROL, NOINVERT
-    "N",            IDM_FILE_NEW,           VIRTKEY, CONTROL, NOINVERT
-    "O",            IDM_FILE_OPEN,          VIRTKEY, CONTROL, NOINVERT
-    "O",            IDM_FILE_REOPEN,        VIRTKEY, SHIFT, CONTROL, 
-                                                    NOINVERT
-    "P",            IDM_FILE_PRINT,         VIRTKEY, CONTROL, NOINVERT
-    "R",            IDM_SEARCH_REPLACE,     VIRTKEY, CONTROL, NOINVERT
-    "H",            IDM_SEARCH_REPLACE,     VIRTKEY, CONTROL, NOINVERT
-    "S",            IDM_FILE_SAVE,          VIRTKEY, CONTROL, NOINVERT
-    "S",            IDM_FILE_SAVEAS,        VIRTKEY, SHIFT, CONTROL, 
-                                                    NOINVERT
-    "U",            IDM_CODEPAGE_OPENAS_UNICODE_UCS2_LE, VIRTKEY, SHIFT, 
-                                                    CONTROL, NOINVERT
-    "V",            IDM_EDIT_PASTE,         VIRTKEY, CONTROL, NOINVERT
-    "V",            IDM_EDIT_PASTE,         VIRTKEY, SHIFT, CONTROL, 
-                                                    NOINVERT
-    VK_ESCAPE,      IDM_FILE_EXIT,          VIRTKEY, NOINVERT
-    VK_TAB,      IDM_NONMENU_TAB,          VIRTKEY, NOINVERT
-    VK_TAB,      IDM_NONMENU_SHIFTTAB,          VIRTKEY, SHIFT, NOINVERT
-    VK_SPACE,      IDM_NONMENU_SPACE,          VIRTKEY, NOINVERT
-    VK_SPACE,      IDM_NONMENU_SHIFTSPACE,          VIRTKEY, SHIFT, NOINVERT
-    VK_F2,          IDM_FILE_SAVE,          VIRTKEY, NOINVERT
-    VK_F3,          IDM_SEARCH_FINDNEXT,    VIRTKEY, NOINVERT
-    VK_F3,          IDM_SEARCH_FINDOTHER,   VIRTKEY, SHIFT, NOINVERT
-    VK_F4,          IDM_NONMENU_CHANGESIZE, VIRTKEY, NOINVERT
-    VK_F5,          IDM_CODEPAGE_SAVEIN_ANSI, VIRTKEY, NOINVERT
-    VK_F6,          IDM_CODEPAGE_SAVEIN_OEM, VIRTKEY, NOINVERT
-    VK_F7,          IDM_CODEPAGE_SAVEIN_KOI, VIRTKEY, NOINVERT
-    VK_F8,          IDM_NONMENU_DELLINE,    VIRTKEY, NOINVERT
-    VK_INSERT,      IDM_EDIT_PASTE,         VIRTKEY, SHIFT, NOINVERT
-    VK_INSERT,      IDM_EDIT_PASTE,         VIRTKEY, SHIFT, CONTROL, 
-                                                    NOINVERT
-    VK_RETURN,      IDM_NONMENU_CHANGESIZE, VIRTKEY, ALT, NOINVERT
-    "W",            IDM_EDIT_WRAP,          VIRTKEY, CONTROL, NOINVERT
-    "W",            IDM_CODEPAGE_OPENAS_ANSI, VIRTKEY, SHIFT, CONTROL, 
-                                                    NOINVERT
-    "Y",            IDM_NONMENU_DELLINE,    VIRTKEY, CONTROL, NOINVERT
-    "Z",            IDM_EDIT_REDO,          VIRTKEY, SHIFT, CONTROL, 
-                                                    NOINVERT
+    LTEXT           "&РќР°Р№С‚Рё:",-1,8,10,40,12
+    EDITTEXT        IDC_TEXT,52,8,190,14,ES_AUTOHSCROLL
+    AUTOCHECKBOX    "&РќР°Р·Р°Рґ",IDC_BACKWARD,8,30,80,12
+    AUTOCHECKBOX    "РЎ СѓС‡С‘С‚РѕРј &СЂРµРіРёСЃС‚СЂР°",IDC_MATCHCASE,8,48,130,12
+    AUTOCHECKBOX    "РўРѕР»СЊРєРѕ &СЃР»РѕРІРѕ С†РµР»РёРєРѕРј",IDC_WHOLEWORD,8,66,150,12
+    AUTOCHECKBOX    "Escape-&РїРѕСЃР»РµРґРѕРІР°С‚РµР»СЊРЅРѕСЃС‚Рё",IDC_ESCAPESEQ,8,84,170,12
+    DEFPUSHBUTTON   "OK",IDOK,132,106,50,16
+    PUSHBUTTON      "РћС‚РјРµРЅР°",IDCANCEL,188,106,50,16
 END
 
-
-/////////////////////////////////////////////////////////////////////////////
-//
-// Dialog
-//
-
-IDD_DELIMITERS DIALOG DISCARDABLE  0, 0, 140, 62
-STYLE DS_MODALFRAME | DS_3DLOOK | DS_CONTEXTHELP | WS_POPUP | WS_VISIBLE | 
-    WS_CAPTION | WS_SYSMENU
-CAPTION "Разделители слов"
-FONT 8, "MS Sans Serif"
+IDD_REPLACE DIALOGEX 0, 0, 260, 164
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_SETFONT
+CAPTION "Р—Р°РјРµРЅРёС‚СЊ"
+FONT 9, "Segoe UI"
 BEGIN
-    EDITTEXT        IDC_DELIMITERS,21,20,90,13
-    PUSHBUTTON      "OK",IDOK,18,40,50,14,BS_CENTER
-    PUSHBUTTON      "Отмена",IDCANCEL,74,40,50,14,BS_CENTER
-    LTEXT           "Разделители слов:",-1,21,7,182,12,NOT WS_GROUP
+    LTEXT           "&РќР°Р№С‚Рё:",-1,8,10,50,12
+    EDITTEXT        IDC_TEXT,62,8,190,14,ES_AUTOHSCROLL
+    LTEXT           "&Р—Р°РјРµРЅРёС‚СЊ РЅР°:",-1,8,28,50,12
+    EDITTEXT        IDC_NEWTEXT,62,26,190,14,ES_AUTOHSCROLL
+    AUTOCHECKBOX    "&РќР°Р·Р°Рґ",IDC_BACKWARD,8,46,80,12
+    AUTOCHECKBOX    "РЎ СѓС‡С‘С‚РѕРј &СЂРµРіРёСЃС‚СЂР°",IDC_MATCHCASE,8,62,130,12
+    AUTOCHECKBOX    "РўРѕР»СЊРєРѕ &СЃР»РѕРІРѕ С†РµР»РёРєРѕРј",IDC_WHOLEWORD,8,78,150,12
+    AUTOCHECKBOX    "Escape-&РїРѕСЃР»РµРґРѕРІР°С‚РµР»СЊРЅРѕСЃС‚Рё",IDC_ESCAPESEQ,8,94,170,12
+    AUTOCHECKBOX    "РўРѕР»СЊРєРѕ РІ &РІС‹РґРµР»РµРЅРёРё",IDC_INSEL,8,110,150,12
+    DEFPUSHBUTTON   "OK",IDOK,90,140,50,16
+    PUSHBUTTON      "Р—Р°РјРµРЅРёС‚СЊ РІСЃС‘",IDC_ALL,144,140,60,16
+    PUSHBUTTON      "РћС‚РјРµРЅР°",IDCANCEL,208,140,44,16
 END
 
-IDD_TAB DIALOG DISCARDABLE  0, 0, 140, 62
-STYLE DS_MODALFRAME | DS_3DLOOK | DS_CONTEXTHELP | WS_POPUP | WS_VISIBLE | 
-    WS_CAPTION | WS_SYSMENU
-CAPTION "Размер табуляции"
-FONT 8, "MS Sans Serif"
+IDD_CONFIRM DIALOGEX 0, 0, 190, 54
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_SETFONT
+CAPTION "Р—Р°РјРµРЅР°"
+FONT 9, "Segoe UI"
 BEGIN
-    EDITTEXT        IDC_TAB,21,20,90,13,ES_NUMBER
-    PUSHBUTTON      "OK",IDOK,18,40,50,14,BS_CENTER
-    PUSHBUTTON      "Отмена",IDCANCEL,74,40,50,14,BS_CENTER
-    LTEXT           "Размер табуляции:",-1,21,7,182,12,NOT WS_GROUP
+    LTEXT           "Р—Р°РјРµРЅРёС‚СЊ СЌС‚Рѕ РІС…РѕР¶РґРµРЅРёРµ?",-1,10,10,170,12
+    DEFPUSHBUTTON   "Р”Р°",IDOK,8,30,40,16
+    PUSHBUTTON      "РќРµС‚",IDNO,52,30,40,16
+    PUSHBUTTON      "Р’СЃС‘",IDC_ALL,96,30,40,16
+    PUSHBUTTON      "РћС‚РјРµРЅР°",IDCANCEL,140,30,42,16
 END
 
-IDD_FIND DIALOGEX 0, 0, 230, 120
-STYLE DS_MODALFRAME | DS_3DLOOK | DS_CONTEXTHELP | WS_POPUP | WS_VISIBLE | 
-    WS_CAPTION | WS_SYSMENU
-EXSTYLE WS_EX_DLGMODALFRAME | WS_EX_CONTEXTHELP
-CAPTION "Поиск"
-FONT 8, "MS Sans Serif", 0, 0, 0x1
+IDD_GOTOLINE DIALOGEX 0, 0, 170, 72
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_SETFONT
+CAPTION "РџРµСЂРµР№С‚Рё Рє СЃС‚СЂРѕРєРµ"
+FONT 9, "Segoe UI"
 BEGIN
-    EDITTEXT        IDC_TEXT,52,9,168,12,ES_AUTOHSCROLL
-    CONTROL         "Назад",IDC_BACKWARD,"Button",BS_AUTOCHECKBOX | 
-                    WS_TABSTOP,12,25,204,12
-    CONTROL         "Использовать Escape-последовательности",IDC_ESCAPESEQ,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,39,192,12
-    CONTROL         "Учитывать регистр",IDC_MATCHCASE,"Button",
-                    BS_AUTOCHECKBOX | WS_TABSTOP,12,66,148,12
-    CONTROL         "Только слово целиком",IDC_WHOLEWORD,"Button",
-                    BS_AUTOCHECKBOX | WS_TABSTOP,12,80,148,12
-    PUSHBUTTON      "OK",IDOK,48,96,50,14,BS_CENTER
-    PUSHBUTTON      "Отмена",IDCANCEL,124,96,50,14,BS_CENTER
-    LTEXT           "Образец:",-1,4,9,44,12,NOT WS_GROUP
-    LTEXT           "(\\XX - символ с кодом XX, \\\\ - обратный слэш, \\n - конец строки, \\t - знак табуляции)",
-                    -1,24,51,192,17,NOT WS_GROUP
+    LTEXT           "&РќРѕРјРµСЂ СЃС‚СЂРѕРєРё:",-1,10,12,80,12
+    EDITTEXT        IDC_GOTOLINE,10,28,150,14,ES_NUMBER|ES_AUTOHSCROLL
+    DEFPUSHBUTTON   "OK",IDOK,54,50,50,16
+    PUSHBUTTON      "РћС‚РјРµРЅР°",IDCANCEL,110,50,50,16
 END
 
-IDD_REPLACE DIALOGEX 0, 0, 230, 142
-STYLE DS_MODALFRAME | DS_3DLOOK | DS_CONTEXTHELP | WS_POPUP | WS_VISIBLE | 
-    WS_CAPTION | WS_SYSMENU
-EXSTYLE WS_EX_DLGMODALFRAME | WS_EX_CONTEXTHELP
-CAPTION "Замена"
-FONT 8, "MS Sans Serif", 0, 0, 0x1
+IDD_TAB DIALOGEX 0, 0, 190, 76
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_SETFONT
+CAPTION "РўР°Р±СѓР»СЏС†РёСЏ"
+FONT 9, "Segoe UI"
 BEGIN
-    EDITTEXT        IDC_TEXT,60,9,160,12,ES_AUTOHSCROLL
-    EDITTEXT        IDC_NEWTEXT,60,22,160,12,ES_AUTOHSCROLL
-    CONTROL         "Назад",IDC_BACKWARD,"Button",BS_AUTOCHECKBOX | 
-                    WS_TABSTOP,12,37,204,12
-    CONTROL         "Использовать Escape-последовательности",IDC_ESCAPESEQ,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,51,192,12
-    CONTROL         "Учитывать регистр",IDC_MATCHCASE,"Button",
-                    BS_AUTOCHECKBOX | WS_TABSTOP,12,78,148,12
-    CONTROL         "Только слово целиком",IDC_WHOLEWORD,"Button",
-                    BS_AUTOCHECKBOX | WS_TABSTOP,12,92,148,12
-    PUSHBUTTON      "OK",IDOK,29,122,50,14,BS_CENTER
-    PUSHBUTTON      "Отмена",IDCANCEL,89,122,50,14,BS_CENTER
-    LTEXT           "Образец:",-1,4,9,44,12,NOT WS_GROUP
-    LTEXT           "(\\XX - символ с кодом XX, \\\\ - обратный слэш, \\n - конец строки, \\t - знак табуляции)",
-                    -1,24,63,192,16,NOT WS_GROUP
-    LTEXT           "Чем заменить:",-1,4,22,52,13,NOT WS_GROUP
-    PUSHBUTTON      "Всё",IDC_ALL,149,122,50,14,BS_CENTER
-    CONTROL         "В выделении",IDC_INSEL,"Button",BS_AUTOCHECKBOX | 
-                    WS_TABSTOP,12,106,183,11
+    LTEXT           "РЁРёСЂРёРЅР° С‚Р°Р±СѓР»СЏС†РёРё (РІ РїСЂРѕР±РµР»Р°С…):",-1,10,12,160,12
+    EDITTEXT        IDC_TAB,10,28,60,14,ES_NUMBER|ES_AUTOHSCROLL
+    DEFPUSHBUTTON   "OK",IDOK,74,54,50,16
+    PUSHBUTTON      "РћС‚РјРµРЅР°",IDCANCEL,130,54,50,16
 END
 
-IDD_CONFIRM DIALOG DISCARDABLE  0, 0, 117, 44
-STYLE DS_MODALFRAME | DS_3DLOOK | DS_CONTEXTHELP | WS_POPUP | WS_VISIBLE | 
-    WS_CAPTION | WS_SYSMENU
-EXSTYLE WS_EX_DLGMODALFRAME | WS_EX_CONTEXTHELP
-CAPTION "Заменить?"
-FONT 8, "MS Sans Serif"
+IDD_ABOUT DIALOGEX 0, 0, 300, 180
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_SETFONT
+CAPTION "Рћ РїСЂРѕРіСЂР°РјРјРµ"
+FONT 9, "Segoe UI"
 BEGIN
-    PUSHBUTTON      "Да",IDOK,5,4,50,14,BS_CENTER
-    PUSHBUTTON      "Нет",IDNO,61,4,50,14,BS_CENTER
-    PUSHBUTTON      "Всё",IDC_ALL,5,25,50,14,BS_CENTER
-    PUSHBUTTON      "Отмена",IDCANCEL,61,25,50,14,BS_CENTER
+    LTEXT           "myAkelPad 3.0",-1,12,12,260,16
+    LTEXT           "РўРµРєСЃС‚РѕРІС‹Р№ СЂРµРґР°РєС‚РѕСЂ СЃ РїРѕРґСЃРІРµС‚РєРѕР№ СЃРёРЅС‚Р°РєСЃРёСЃР° РґР»СЏ Windows 10/11.",-1,12,34,276,12
+    LTEXT           "Р¦РІРµС‚РѕРІР°СЏ СЃС…РµРјР° РѕС„РѕСЂРјР»РµРЅР° РїРѕ РјРѕС‚РёРІР°Рј IntelliJ IDEA (Light Рё Dark).",-1,12,50,276,12
+    LTEXT           "РџРѕРґРґРµСЂР¶РёРІР°СЋС‚СЃСЏ C/C++, C#, Java, Kotlin, Python, JavaScript/TypeScript, PHP, Go, Rust, Swift, SQL, HTML/XML, CSS, JSON, YAML, Markdown Рё РґСЂСѓРіРёРµ СЏР·С‹РєРё.",-1,12,66,276,36
+    LTEXT           "Р РµРґР°РєС‚РѕСЂ СЃРѕР·РґР°РЅ РЅР° Р±Р°Р·Рµ РёРґРµР№ AkelPad 2.x. РСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ RichEdit 4.1 (Msftedit.dll), Unicode Рё СЃРѕРІСЂРµРјРµРЅРЅС‹Р№ РЅР°Р±РѕСЂ РёРЅСЃС‚СЂСѓРјРµРЅС‚РѕРІ Visual Studio 2022.",-1,12,106,276,36
+    DEFPUSHBUTTON   "OK",IDOK,238,154,50,16
 END
-
-IDD_SELECTCODEPAGE DIALOG DISCARDABLE  0, 0, 233, 78
-STYLE DS_MODALFRAME | DS_3DLOOK | DS_CONTEXTHELP | WS_POPUP | WS_VISIBLE | 
-    WS_CAPTION | WS_SYSMENU
-CAPTION "Перекодировка"
-FONT 8, "MS Sans Serif"
-BEGIN
-    PUSHBUTTON      "OK",IDOK,62,57,50,14,BS_CENTER
-    PUSHBUTTON      "Отмена",IDCANCEL,122,57,50,14,BS_CENTER
-    LTEXT           "Укажите номер кодовой страницы (она должна быть установлена в системе)",
-                    -1,3,7,226,20,NOT WS_GROUP
-    COMBOBOX        IDC_CODEPAGE,6,31,223,80,CBS_DROPDOWN | WS_VSCROLL | 
-                    WS_TABSTOP
-END
-
-IDD_GOTOLINE DIALOG DISCARDABLE  0, 0, 140, 62
-STYLE DS_MODALFRAME | DS_3DLOOK | DS_CONTEXTHELP | WS_POPUP | WS_VISIBLE | 
-    WS_CAPTION | WS_SYSMENU
-CAPTION "Перейти к строке..."
-FONT 8, "MS Sans Serif"
-BEGIN
-    EDITTEXT        IDC_GOTOLINE,21,20,90,13,ES_NUMBER
-    PUSHBUTTON      "OK",IDOK,18,40,50,14,BS_CENTER
-    PUSHBUTTON      "Отмена",IDCANCEL,74,40,50,14,BS_CENTER
-    LTEXT           "Номер строки:",-1,21,7,182,12,NOT WS_GROUP
-END
-
-IDD_ABOUT DIALOG DISCARDABLE  0, 0, 176, 176
-STYLE DS_MODALFRAME | DS_3DLOOK | DS_CENTER | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
-CAPTION "О программе"
-FONT 8, "MS Sans Serif"
-BEGIN
-    CONTROL      "",-1,"Static",SS_ETCHEDFRAME,8,8,160,136
-    LTEXT        "Редактор myAkelPad 2.00", -1,  16,  16, 144,  16, NOT WS_GROUP
-    LTEXT        "© Стас Агарков, 2007\n© Владимир Савочкин, 2006\nВсе права защищены", -1,  16,  32, 144, 32, NOT WS_GROUP
-    LTEXT        "Оригинальный AkelPad 2.2.1a (classic)", -1,  16,  64, 144, 16, NOT WS_GROUP
-    LTEXT        "© Алексей Кузнецов, 2003-2007.\nВсе права защищены.", -1,  16,  80, 144, 24, NOT WS_GROUP
-    LTEXT        "E-mail:", -1,  16, 104,  32, 16, NOT WS_GROUP
-    EDITTEXT     IDC_ABOUT_EMAIL, 48, 104, 112, 12, ES_READONLY | NOT WS_TABSTOP
-    LTEXT        "ICQ:", -1,  16, 120, 112, 16, NOT WS_GROUP
-    EDITTEXT     IDC_ABOUT_ICQ, 48, 120, 112, 12, ES_READONLY | NOT WS_TABSTOP
-    PUSHBUTTON   "Homepage", IDC_HOMEPAGE, 24, 152,  48, 16
-    PUSHBUTTON   "OK", IDOK, 104, 152,  48, 16, BS_CENTER
-END
-
-
-
-#ifdef APSTUDIO_INVOKED
-/////////////////////////////////////////////////////////////////////////////
-//
-// TEXTINCLUDE
-//
-
-1 TEXTINCLUDE DISCARDABLE 
-BEGIN
-    "resource.h\0"
-END
-
-2 TEXTINCLUDE DISCARDABLE 
-BEGIN
-    "#include ""winresrc.h""\r\n"
-    "\0"
-END
-
-3 TEXTINCLUDE DISCARDABLE 
-BEGIN
-    "\r\n"
-    "\0"
-END
-
-#endif    // APSTUDIO_INVOKED
-
-#endif    // Russian resources
-/////////////////////////////////////////////////////////////////////////////
-
-
-
-#ifndef APSTUDIO_INVOKED
-/////////////////////////////////////////////////////////////////////////////
-//
-// Generated from the TEXTINCLUDE 3 resource.
-//
-
-
-/////////////////////////////////////////////////////////////////////////////
-#endif    // not APSTUDIO_INVOKED
-
