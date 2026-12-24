@@ -100,6 +100,15 @@ void OnEditorSelectionChanged();
 void OnEditorMessage(UINT msg, WPARAM wParam, LPARAM lParam, LRESULT& result);
 void ShowEditorContextMenu(POINT screenPt);
 
+void InitBlockSelection();
+void ShutdownBlockSelection();
+bool BlockSelectionActive();
+void BlockSelectionRefresh();
+void BlockSelectionClear();
+bool BlockSelectionCopy();
+bool BlockSelectionCut();
+bool BlockSelectionDelete();
+
 std::wstring GetEditorPlainText(bool forSave);
 void SetEditorText(const std::wstring& text);
 

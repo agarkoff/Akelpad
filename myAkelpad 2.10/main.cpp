@@ -69,7 +69,7 @@ static void UpdateCommandStates()
     if (!g.hMenu || !g.hEdit) return;
     CHARRANGE cr = {};
     SendMessageW(g.hEdit, EM_EXGETSEL, 0, (LPARAM)&cr);
-    bool hasSel = cr.cpMin != cr.cpMax;
+    bool hasSel = cr.cpMin != cr.cpMax || BlockSelectionActive();
     EnableMenuItem(g.hMenu, IDM_EDIT_CUT, MF_BYCOMMAND | (hasSel ? MF_ENABLED : MF_GRAYED));
     EnableMenuItem(g.hMenu, IDM_EDIT_COPY, MF_BYCOMMAND | (hasSel ? MF_ENABLED : MF_GRAYED));
     EnableMenuItem(g.hMenu, IDM_EDIT_CLEAR, MF_BYCOMMAND | (hasSel ? MF_ENABLED : MF_GRAYED));
@@ -263,9 +263,11 @@ static LRESULT CALLBACK MainWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
                 int editH = h - sh - kEditorTopGap;
                 if (editH < 0) editH = 0;
                 MoveWindow(g.hEdit, 0, kEditorTopGap, w, editH, TRUE);
+                BlockSelectionRefresh();
             }
             return 0;
         }
+
 
         case WM_ERASEBKGND:
         {
@@ -556,7 +558,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow)
     if (!RegisterClassW(&wc))
         return 0;
 
-    HWND hWnd = CreateWindowExW(WS_EX_ACCEPTFILES, kMainClass, kAppTitle,
+    // Native Win32 double buffering: Windows paints the main window and all
+    // its descendants into one offscreen buffer, so RichEdit repaints while
+    // dragging a block selection do not flicker.
+    HWND hWnd = CreateWindowExW(WS_EX_ACCEPTFILES | WS_EX_COMPOSITED, kMainClass, kAppTitle,
                                 WS_OVERLAPPEDWINDOW,
                                 CW_USEDEFAULT, CW_USEDEFAULT,
                                 CW_USEDEFAULT, CW_USEDEFAULT,

@@ -75,6 +75,7 @@ static std::wstring GetReplacementText()
 
 void EditUndo()
 {
+    BlockSelectionClear();
     SendMessageW(g.hEdit, EM_UNDO, 0, 0);
     OnEditorChanged();
     UpdateStatus();
@@ -82,6 +83,7 @@ void EditUndo()
 
 void EditRedo()
 {
+    BlockSelectionClear();
     SendMessageW(g.hEdit, EM_REDO, 0, 0);
     OnEditorChanged();
     UpdateStatus();
@@ -89,21 +91,25 @@ void EditRedo()
 
 void EditCut()
 {
+    if (BlockSelectionCut()) return;
     SendMessageW(g.hEdit, WM_CUT, 0, 0);
 }
 
 void EditCopy()
 {
+    if (BlockSelectionCopy()) return;
     SendMessageW(g.hEdit, WM_COPY, 0, 0);
 }
 
 void EditPaste()
 {
+    BlockSelectionClear();
     SendMessageW(g.hEdit, WM_PASTE, 0, 0);
 }
 
 void EditClear()
 {
+    if (BlockSelectionDelete()) return;
     SendMessageW(g.hEdit, EM_REPLACESEL, TRUE, (LPARAM)L"");
 }
 
@@ -114,6 +120,7 @@ void EditInsertChar()
 
 void EditSelectAll()
 {
+    BlockSelectionClear();
     CHARRANGE cr = { 0, -1 };
     SendMessageW(g.hEdit, EM_EXSETSEL, 0, (LPARAM)&cr);
 }
@@ -254,7 +261,7 @@ void ShowEditorContextMenu(POINT pt)
     HMENU hPopup = GetSubMenu(hMenu, 0);
     CHARRANGE cr = {};
     SendMessageW(g.hEdit, EM_EXGETSEL, 0, (LPARAM)&cr);
-    bool hasSel = cr.cpMin != cr.cpMax;
+    bool hasSel = cr.cpMin != cr.cpMax || BlockSelectionActive();
     EnableMenuItem(hPopup, IDM_EDIT_CUT, MF_BYCOMMAND | (hasSel ? MF_ENABLED : MF_GRAYED));
     EnableMenuItem(hPopup, IDM_EDIT_COPY, MF_BYCOMMAND | (hasSel ? MF_ENABLED : MF_GRAYED));
     EnableMenuItem(hPopup, IDM_EDIT_CLEAR, MF_BYCOMMAND | (hasSel ? MF_ENABLED : MF_GRAYED));

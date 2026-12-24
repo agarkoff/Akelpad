@@ -88,6 +88,7 @@ std::wstring GetEditorPlainText(bool forSave)
 
 void SetEditorText(const std::wstring& text)
 {
+    BlockSelectionClear();
     g.suppressChange = true;
     SendMessageW(g.hEdit, WM_SETTEXT, 0, (LPARAM)text.c_str());
     SendMessageW(g.hEdit, EM_EMPTYUNDOBUFFER, 0, 0);
@@ -137,6 +138,7 @@ void ApplyEditorFont()
     ApplyDefaultCharFormat(true);
     g.inHighlight = oldInHighlight;
     SetTabSizeSetting();
+    BlockSelectionRefresh();
 }
 
 void ApplyThemeToEditor()
@@ -150,6 +152,7 @@ void ApplyThemeToEditor()
     g.inHighlight = oldInHighlight;
     InvalidateRect(g.hEdit, nullptr, TRUE);
     if (g.hMain) InvalidateRect(g.hMain, nullptr, TRUE);
+    BlockSelectionRefresh();
 }
 
 void SetTabSizeSetting()
@@ -164,6 +167,7 @@ void SetTabSizeSetting()
     SendMessageW(g.hEdit, EM_SETTABSTOPS, 1, (LPARAM)&tab);
     g.inHighlight = oldInHighlight;
     InvalidateRect(g.hEdit, nullptr, TRUE);
+    BlockSelectionRefresh();
 }
 
 void CancelHighlightTimer()
@@ -253,6 +257,7 @@ void HighlightNow()
 void InitEditorControl()
 {
     InitPrintDefaults();
+    InitBlockSelection();
     ApplyEditorFont();
     ApplyThemeToEditor();
     g.modified = false;
@@ -264,6 +269,7 @@ void InitEditorControl()
 
 void DestroyEditorResources()
 {
+    ShutdownBlockSelection();
     CancelHighlightTimer();
     if (g.hFont)
     {
@@ -351,6 +357,8 @@ void OnEditorChanged()
 void OnEditorSelectionChanged()
 {
     if (g.inHighlight || g.suppressChange) return;
+    if (BlockSelectionActive())
+        BlockSelectionClear();
     UpdateStatus();
 }
 
