@@ -75,7 +75,9 @@
 #define IDM_ENCODING_SAVE_UTF8      40035
 #define IDM_ENCODING_SAVE_UTF8BOM   40036
 #define IDM_ENCODING_SAVE_UTF16LE   40037
+#define IDM_ENCODING_SAVE_UTF16BE   40045
 #define IDM_ENCODING_SAVE_ANSI      40038
+#define IDM_ENCODING_SIGNATURE_UTF8 40046
 #define IDM_NEWLINE_WIN             40039
 #define IDM_NEWLINE_UNIX            40040
 
@@ -83,6 +85,10 @@
 #define IDM_SETTINGS_FONT           40041
 #define IDM_SETTINGS_TAB            40042
 #define IDM_SETTINGS_NEWWINDOW      40043
+
+// Restored legacy menu commands
+#define IDM_EDIT_INSERTCHAR         40047
+#define IDM_NONMENU_CHANGESIZE      40048
 
 // Help
 #define IDM_HELP_ABOUT              40044

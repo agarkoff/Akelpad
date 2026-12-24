@@ -124,6 +124,7 @@ void EditCopy();
 void EditPaste();
 void EditClear();
 void EditSelectAll();
+void EditInsertChar();
 void EditToggleWrap();
 void EditToggleKeepSpace();
 void DeleteCurrentLine();

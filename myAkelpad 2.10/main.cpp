@@ -100,7 +100,9 @@ void UpdateMenuChecks()
     CheckMenuItem(g.hMenu, IDM_EDIT_KEEPSPACE, MF_BYCOMMAND |
                   (g.keepSpace ? MF_CHECKED : MF_UNCHECKED));
     CheckMenuItem(g.hMenu, IDM_SETTINGS_NEWWINDOW, MF_BYCOMMAND |
-                  (g.openInNewWindow ? MF_CHECKED : MF_UNCHECKED));
+                  (!g.openInNewWindow ? MF_CHECKED : MF_UNCHECKED));
+    CheckMenuItem(g.hMenu, IDM_ENCODING_SIGNATURE_UTF8, MF_BYCOMMAND |
+                  (g.bom ? MF_CHECKED : MF_UNCHECKED));
     CheckMenuItem(g.hMenu, IDM_NEWLINE_WIN, MF_BYCOMMAND |
                   (!g.unixNewline ? MF_CHECKED : MF_UNCHECKED));
     CheckMenuItem(g.hMenu, IDM_NEWLINE_UNIX, MF_BYCOMMAND |
@@ -109,9 +111,11 @@ void UpdateMenuChecks()
     UINT saveEncodingId = IDM_ENCODING_SAVE_UTF8;
     if (g.encoding == ENC_UTF8) saveEncodingId = g.bom ? IDM_ENCODING_SAVE_UTF8BOM : IDM_ENCODING_SAVE_UTF8;
     else if (g.encoding == ENC_UTF16LE) saveEncodingId = IDM_ENCODING_SAVE_UTF16LE;
+    else if (g.encoding == ENC_UTF16BE) saveEncodingId = IDM_ENCODING_SAVE_UTF16BE;
     else if (g.encoding == ENC_ANSI) saveEncodingId = IDM_ENCODING_SAVE_ANSI;
     UINT saveIds[] = { IDM_ENCODING_SAVE_UTF8, IDM_ENCODING_SAVE_UTF8BOM,
-                       IDM_ENCODING_SAVE_UTF16LE, IDM_ENCODING_SAVE_ANSI };
+                       IDM_ENCODING_SAVE_UTF16LE, IDM_ENCODING_SAVE_UTF16BE,
+                       IDM_ENCODING_SAVE_ANSI };
     for (UINT id : saveIds)
         CheckMenuItem(g.hMenu, id, MF_BYCOMMAND | (id == saveEncodingId ? MF_CHECKED : MF_UNCHECKED));
 
@@ -129,6 +133,43 @@ void UpdateMenuChecks()
                           (id == selected ? MF_CHECKED : MF_UNCHECKED));
         }
     }
+}
+
+static const int kEditorTopGap = 4;
+static HBRUSH gGapBrush = nullptr;
+static COLORREF gGapBrushColor = 0;
+
+static COLORREF GetEditorGapColor()
+{
+    const SyntaxTheme& theme = GetSyntaxTheme(g.theme);
+    int r = GetRValue(theme.background);
+    int gr = GetGValue(theme.background);
+    int b = GetBValue(theme.background);
+    if ((r + gr + b) / 3 > 128)
+    {
+        r = r > 55 ? r - 55 : 0;
+        gr = gr > 55 ? gr - 55 : 0;
+        b = b > 55 ? b - 55 : 0;
+    }
+    else
+    {
+        r = r > 14 ? r - 14 : 0;
+        gr = gr > 14 ? gr - 14 : 0;
+        b = b > 14 ? b - 14 : 0;
+    }
+    return RGB(r, gr, b);
+}
+
+static HBRUSH GetGapBrush()
+{
+    COLORREF color = GetEditorGapColor();
+    if (!gGapBrush || color != gGapBrushColor)
+    {
+        if (gGapBrush) DeleteObject(gGapBrush);
+        gGapBrush = CreateSolidBrush(color);
+        gGapBrushColor = color;
+    }
+    return gGapBrush;
 }
 
 static void ApplyStartupOptions()
@@ -219,9 +260,19 @@ static LRESULT CALLBACK MainWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
                 int sh = sr.bottom - sr.top;
                 int w = LOWORD(lParam);
                 int h = HIWORD(lParam);
-                MoveWindow(g.hEdit, 0, 0, w, h > sh ? h - sh : 0, TRUE);
+                int editH = h - sh - kEditorTopGap;
+                if (editH < 0) editH = 0;
+                MoveWindow(g.hEdit, 0, kEditorTopGap, w, editH, TRUE);
             }
             return 0;
+        }
+
+        case WM_ERASEBKGND:
+        {
+            RECT rc = {};
+            GetClientRect(hWnd, &rc);
+            FillRect((HDC)wParam, &rc, GetGapBrush());
+            return 1;
         }
 
         case WM_SETFOCUS:
@@ -300,9 +351,19 @@ static LRESULT CALLBACK MainWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
                 case IDM_EDIT_PASTE: EditPaste(); break;
                 case IDM_EDIT_CLEAR: EditClear(); break;
                 case IDM_EDIT_SELECTALL: EditSelectAll(); break;
+                case IDM_EDIT_INSERTCHAR: EditInsertChar(); break;
                 case IDM_EDIT_WRAP: EditToggleWrap(); break;
                 case IDM_EDIT_KEEPSPACE: EditToggleKeepSpace(); break;
                 case IDM_NONMENU_DELLINE: DeleteCurrentLine(); break;
+                case IDM_NONMENU_CHANGESIZE:
+                {
+                    LONG_PTR style = GetWindowLongPtrW(g.hMain, GWL_STYLE);
+                    if (style & WS_MAXIMIZE)
+                        ShowWindow(g.hMain, SW_RESTORE);
+                    else
+                        ShowWindow(g.hMain, SW_MAXIMIZE);
+                    break;
+                }
 
                 case IDM_SEARCH_FIND: SearchFind(); break;
                 case IDM_SEARCH_FINDNEXT: SearchFindNext(); break;
@@ -339,7 +400,13 @@ static LRESULT CALLBACK MainWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
                 case IDM_ENCODING_SAVE_UTF8: FileSaveInEncoding(ENC_UTF8, false); break;
                 case IDM_ENCODING_SAVE_UTF8BOM: FileSaveInEncoding(ENC_UTF8, true); break;
                 case IDM_ENCODING_SAVE_UTF16LE: FileSaveInEncoding(ENC_UTF16LE, true); break;
+                case IDM_ENCODING_SAVE_UTF16BE: FileSaveInEncoding(ENC_UTF16BE, true); break;
                 case IDM_ENCODING_SAVE_ANSI: FileSaveInEncoding(ENC_ANSI, false); break;
+                case IDM_ENCODING_SIGNATURE_UTF8:
+                    g.bom = !g.bom;
+                    UpdateStatus();
+                    UpdateMenuChecks();
+                    break;
                 case IDM_NEWLINE_WIN:
                     if (g.unixNewline) { g.unixNewline = false; SetDocumentModified(true); }
                     UpdateMenuChecks();
@@ -417,6 +484,11 @@ static LRESULT CALLBACK MainWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
             return 0;
 
         case WM_DESTROY:
+            if (gGapBrush)
+            {
+                DeleteObject(gGapBrush);
+                gGapBrush = nullptr;
+            }
             DestroyEditorResources();
             SaveSettings();
             PostQuitMessage(0);

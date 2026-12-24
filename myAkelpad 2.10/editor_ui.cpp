@@ -107,6 +107,11 @@ void EditClear()
     SendMessageW(g.hEdit, EM_REPLACESEL, TRUE, (LPARAM)L"");
 }
 
+void EditInsertChar()
+{
+    ShellExecuteW(g.hMain, L"open", L"charmap.exe", nullptr, nullptr, SW_SHOWDEFAULT);
+}
+
 void EditSelectAll()
 {
     CHARRANGE cr = { 0, -1 };

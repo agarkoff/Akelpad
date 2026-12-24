@@ -149,6 +149,7 @@ void ApplyThemeToEditor()
     ApplyDefaultCharFormat(false);
     g.inHighlight = oldInHighlight;
     InvalidateRect(g.hEdit, nullptr, TRUE);
+    if (g.hMain) InvalidateRect(g.hMain, nullptr, TRUE);
 }
 
 void SetTabSizeSetting()
