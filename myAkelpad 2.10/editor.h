@@ -40,7 +40,6 @@ struct AppState
     HMENU hFileMenu = nullptr;
     HMENU hViewMenu = nullptr;
     HMENU hLangMenu = nullptr;
-    HMENU hThemeMenu = nullptr;
     HMENU hRecentMenu = nullptr;
 
     std::wstring filePath;
@@ -52,7 +51,6 @@ struct AppState
     int languageOverride = -1; // -1 = auto detect
     int language = LANG_PLAIN;
 
-    int theme = 0;
     bool highlight = true;
     bool wrap = false;
     bool keepSpace = false;
@@ -104,6 +102,8 @@ void InitBlockSelection();
 void ShutdownBlockSelection();
 bool BlockSelectionActive();
 void BlockSelectionRefresh();
+void UpdateEditorGutter();
+void RefreshEditorView();
 void BlockSelectionClear();
 bool BlockSelectionCopy();
 bool BlockSelectionCut();

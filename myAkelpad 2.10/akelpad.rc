@@ -59,11 +59,6 @@ BEGIN
         BEGIN
             MENUITEM "Автоопределение",               IDM_LANG_BASE
         END
-        POPUP "&Тема"
-        BEGIN
-            MENUITEM "IDEA Light",                    IDM_VIEW_THEME_LIGHT
-            MENUITEM "IDEA Dark",                     IDM_VIEW_THEME_DARK
-        END
     END
     POPUP "&Кодировки"
     BEGIN
@@ -245,7 +240,7 @@ FONT 9, "Segoe UI"
 BEGIN
     LTEXT           "myAkelPad 3.0",-1,12,12,260,16
     LTEXT           "Текстовый редактор с подсветкой синтаксиса для Windows 10/11.",-1,12,34,276,12
-    LTEXT           "Цветовая схема оформлена по мотивам IntelliJ IDEA (Light и Dark).",-1,12,50,276,12
+    LTEXT           "Цветовая схема оформлена по мотивам IntelliJ IDEA.",-1,12,50,276,12
     LTEXT           "Поддерживаются C/C++, C#, Java, Kotlin, Python, JavaScript/TypeScript, PHP, Go, Rust, Swift, SQL, HTML/XML, CSS, JSON, YAML, Markdown и другие языки.",-1,12,66,276,36
     LTEXT           "Редактор создан на базе идей AkelPad 2.x. Используется RichEdit 4.1 (Msftedit.dll), Unicode и современный набор инструментов Visual Studio 2022.",-1,12,106,276,36
     DEFPUSHBUTTON   "OK",IDOK,238,154,50,16

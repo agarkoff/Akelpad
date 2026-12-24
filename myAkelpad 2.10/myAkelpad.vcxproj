@@ -137,4 +137,10 @@
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets" />
+  <Target Name="CopyReleaseToRoot" AfterTargets="Build" Condition="'$(Configuration)'=='Release' and '$(Platform)'=='x64'">
+    <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(ProjectDir)myAkelpad.exe" />
+  </Target>
+  <Target Name="CheckCopies">
+    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(ProjectDir)check-copies.ps1&quot; -ProjectDir &quot;$(ProjectDir).&quot;" />
+  </Target>
 </Project>

@@ -26,6 +26,134 @@ struct BlockSelectionState
 BlockSelectionState s_block;
 WNDPROC s_prevEditProc = nullptr;
 
+int s_gutterWidth = 0;
+int s_appliedLeftMargin = 0;
+
+// Persistent back buffer for WM_PAINT. Creating a compatible bitmap for the
+// whole client on every scroll tick is expensive and causes visible stutter.
+HDC s_backDc = nullptr;
+HBITMAP s_backBmp = nullptr;
+HGDIOBJ s_backOldBmp = nullptr;
+int s_backWidth = 0;
+int s_backHeight = 0;
+
+bool EnsureBackBuffer(HDC hdc, int width, int height)
+{
+    if (!s_backDc)
+        s_backDc = CreateCompatibleDC(hdc);
+    if (!s_backDc)
+        return false;
+
+    if (s_backBmp && width <= s_backWidth && height <= s_backHeight)
+        return true;
+
+    if (s_backBmp)
+    {
+        if (s_backOldBmp)
+            SelectObject(s_backDc, s_backOldBmp);
+        DeleteObject(s_backBmp);
+        s_backBmp = nullptr;
+        s_backOldBmp = nullptr;
+    }
+
+    s_backBmp = CreateCompatibleBitmap(hdc, width, height);
+    if (!s_backBmp)
+        return false;
+
+    s_backOldBmp = SelectObject(s_backDc, s_backBmp);
+    if (!s_backOldBmp)
+    {
+        DeleteObject(s_backBmp);
+        s_backBmp = nullptr;
+        return false;
+    }
+    s_backWidth = width;
+    s_backHeight = height;
+    return true;
+}
+
+void DestroyBackBuffer()
+{
+    if (s_backDc)
+    {
+        if (s_backBmp)
+        {
+            if (s_backOldBmp)
+                SelectObject(s_backDc, s_backOldBmp);
+            DeleteObject(s_backBmp);
+        }
+        DeleteDC(s_backDc);
+    }
+    s_backDc = nullptr;
+    s_backBmp = nullptr;
+    s_backOldBmp = nullptr;
+    s_backWidth = 0;
+    s_backHeight = 0;
+}
+
+// Cached 1x1 DIB used for translucent overlays (current line, block selection).
+HDC s_alphaDc = nullptr;
+HBITMAP s_alphaBmp = nullptr;
+HGDIOBJ s_alphaOldBmp = nullptr;
+void* s_alphaBits = nullptr;
+DWORD s_alphaPixel = 0;
+bool s_alphaHasPixel = false;
+
+bool EnsureAlphaSurface()
+{
+    if (s_alphaDc && s_alphaBmp && s_alphaBits)
+        return true;
+
+    HDC screen = GetDC(nullptr);
+    if (!screen)
+        return false;
+    s_alphaDc = CreateCompatibleDC(screen);
+    ReleaseDC(nullptr, screen);
+    if (!s_alphaDc)
+        return false;
+
+    BITMAPINFO bi = {};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = 1;
+    bi.bmiHeader.biHeight = 1;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    s_alphaBmp = CreateDIBSection(s_alphaDc, &bi, DIB_RGB_COLORS, &s_alphaBits, nullptr, 0);
+    if (!s_alphaBmp || !s_alphaBits)
+    {
+        if (s_alphaBmp)
+            DeleteObject(s_alphaBmp);
+        DeleteDC(s_alphaDc);
+        s_alphaDc = nullptr;
+        s_alphaBmp = nullptr;
+        s_alphaBits = nullptr;
+        return false;
+    }
+    s_alphaOldBmp = SelectObject(s_alphaDc, s_alphaBmp);
+    s_alphaHasPixel = false;
+    return true;
+}
+
+void DestroyAlphaSurface()
+{
+    if (s_alphaDc)
+    {
+        if (s_alphaBmp)
+        {
+            if (s_alphaOldBmp)
+                SelectObject(s_alphaDc, s_alphaOldBmp);
+            DeleteObject(s_alphaBmp);
+        }
+        DeleteDC(s_alphaDc);
+    }
+    s_alphaDc = nullptr;
+    s_alphaBmp = nullptr;
+    s_alphaOldBmp = nullptr;
+    s_alphaBits = nullptr;
+    s_alphaHasPixel = false;
+}
+
 bool IsLeftAltDown()
 {
     return (GetKeyState(VK_LMENU) & 0x8000) != 0;
@@ -121,9 +249,143 @@ int GetLineHeight()
     return height > 0 ? height : 16;
 }
 
-int LineFromY(int y)
+int LineFromYWithCount(int y, int count);
+void FillRectAlpha(HDC hdc, const RECT& r, COLORREF color, BYTE alpha);
+
+int GetLineNumberDigits(int lineCount)
 {
+    int digits = 1;
+    if (lineCount < 1) lineCount = 1;
+    while (lineCount >= 10)
+    {
+        lineCount /= 10;
+        ++digits;
+    }
+    return digits;
+}
+
+int MeasureLineNumberWidth(int digits)
+{
+    if (digits < 1) digits = 1;
+    std::wstring sample((size_t)digits, L'9');
+    int width = 0;
+    HDC hdc = GetDC(g.hEdit);
+    if (hdc)
+    {
+        HFONT hFont = GetEditFont();
+        HGDIOBJ old = hFont ? SelectObject(hdc, hFont) : nullptr;
+        SIZE size = {};
+        if (GetTextExtentPoint32W(hdc, sample.c_str(), (int)sample.size(), &size) &&
+            size.cx > 0)
+            width = (int)size.cx;
+        if (old) SelectObject(hdc, old);
+        ReleaseDC(g.hEdit, hdc);
+    }
+    if (width <= 0)
+        width = digits * 8;
+    return width;
+}
+
+int GetCurrentCaretLine()
+{
+    CHARRANGE cr = {};
+    SendMessageW(g.hEdit, EM_EXGETSEL, 0, (LPARAM)&cr);
+    LRESULT line = SendMessageW(g.hEdit, EM_EXLINEFROMCHAR, 0, (LPARAM)cr.cpMin);
+    return line >= 0 ? (int)line : 0;
+}
+
+void PaintEditorDecorations(HDC hdc, int width, int height)
+{
+    if (!hdc || width <= 0 || height <= 0) return;
+
     int count = GetLineCountSafe();
+    int currentLine = GetCurrentCaretLine();
+    if (currentLine < 0) currentLine = 0;
+    if (currentLine >= count) currentLine = count - 1;
+
+    COLORREF gutterBg = RGB(247, 247, 247);
+    COLORREF separator = RGB(220, 220, 220);
+    COLORREF numberColor = RGB(150, 150, 150);
+    COLORREF currentNumberColor = RGB(40, 40, 40);
+    COLORREF lineColor = RGB(0, 120, 215);
+    BYTE lineAlpha = 18;
+
+    // Subtle current-line background in the text area.
+    int top = GetLineTop(currentLine);
+    if (top >= 0)
+    {
+        int bottom = 0;
+        if (currentLine + 1 < count)
+            bottom = GetLineTop(currentLine + 1);
+        if (bottom <= top)
+            bottom = top + GetLineHeight();
+        RECT lineRect = { s_gutterWidth + 1, top, width, bottom };
+        RECT clipped = {};
+        RECT client = { 0, 0, width, height };
+        if (IntersectRect(&clipped, &lineRect, &client))
+            FillRectAlpha(hdc, clipped, lineColor, lineAlpha);
+    }
+
+    int gutter = s_gutterWidth;
+    if (gutter > width) gutter = width;
+    if (gutter > 0)
+    {
+        RECT bg = { 0, 0, gutter, height };
+        HBRUSH brush = CreateSolidBrush(gutterBg);
+        if (brush)
+        {
+            FillRect(hdc, &bg, brush);
+            DeleteObject(brush);
+        }
+        if (gutter < width)
+        {
+            RECT sep = { gutter, 0, gutter + 1, height };
+            HBRUSH sepBrush = CreateSolidBrush(separator);
+            if (sepBrush)
+            {
+                FillRect(hdc, &sep, sepBrush);
+                DeleteObject(sepBrush);
+            }
+        }
+    }
+
+    int firstVisible = LineFromYWithCount(0, count);
+    int lastVisible = LineFromYWithCount(height - 1, count);
+    if (firstVisible < 0) firstVisible = 0;
+    if (lastVisible >= count) lastVisible = count - 1;
+    if (firstVisible > lastVisible) return;
+
+    HFONT hFont = GetEditFont();
+    HGDIOBJ oldFont = hFont ? SelectObject(hdc, hFont) : nullptr;
+    int oldBk = SetBkMode(hdc, TRANSPARENT);
+    COLORREF oldColor = SetTextColor(hdc, numberColor);
+
+    int lineTop = GetLineTop(firstVisible);
+    for (int line = firstVisible; line <= lastVisible; ++line)
+    {
+        int nextTop = (line + 1 < count) ? GetLineTop(line + 1) : -1;
+        int lineBottom = nextTop;
+        if (lineBottom <= lineTop)
+            lineBottom = lineTop + GetLineHeight();
+        if (lineTop >= height) break;
+        if (lineBottom > 0)
+        {
+            wchar_t buf[32] = {};
+            wsprintfW(buf, L"%d", line + 1);
+            RECT r = { 0, lineTop, gutter > 8 ? gutter - 8 : gutter, lineBottom };
+            SetTextColor(hdc, line == currentLine ? currentNumberColor : numberColor);
+            DrawTextW(hdc, buf, -1, &r, DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+        }
+        lineTop = nextTop >= 0 ? nextTop : lineBottom;
+    }
+
+    SetTextColor(hdc, oldColor);
+    SetBkMode(hdc, oldBk);
+    if (oldFont) SelectObject(hdc, oldFont);
+}
+
+int LineFromYWithCount(int y, int count)
+{
     if (count <= 1) return 0;
     int lo = 0, hi = count - 1;
     while (lo < hi)
@@ -135,6 +397,11 @@ int LineFromY(int y)
         else hi = mid - 1;
     }
     return lo;
+}
+
+int LineFromY(int y)
+{
+    return LineFromYWithCount(y, GetLineCountSafe());
 }
 
 int LineFromClientY(int y)
@@ -233,40 +500,24 @@ void GetNormalizedRect(int& firstLine, int& lastLine, int& left, int& right)
 void FillRectAlpha(HDC hdc, const RECT& r, COLORREF color, BYTE alpha)
 {
     if (!hdc || r.right <= r.left || r.bottom <= r.top) return;
+    if (!EnsureAlphaSurface()) return;
 
-    HDC mem = CreateCompatibleDC(hdc);
-    if (!mem) return;
-    BITMAPINFO bi = {};
-    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bi.bmiHeader.biWidth = 1;
-    bi.bmiHeader.biHeight = 1;
-    bi.bmiHeader.biPlanes = 1;
-    bi.bmiHeader.biBitCount = 32;
-    bi.bmiHeader.biCompression = BI_RGB;
-    void* bits = nullptr;
-    HBITMAP bmp = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-    if (!bmp)
+    DWORD pixel = (DWORD)GetBValue(color) |
+                  ((DWORD)GetGValue(color) << 8) |
+                  ((DWORD)GetRValue(color) << 16);
+    if (!s_alphaHasPixel || s_alphaPixel != pixel)
     {
-        DeleteDC(mem);
-        return;
+        memcpy(s_alphaBits, &pixel, sizeof(pixel));
+        s_alphaPixel = pixel;
+        s_alphaHasPixel = true;
+        GdiFlush();
     }
-    if (bits)
-    {
-        DWORD pixel = (DWORD)GetBValue(color) |
-                      ((DWORD)GetGValue(color) << 8) |
-                      ((DWORD)GetRValue(color) << 16);
-        memcpy(bits, &pixel, sizeof(pixel));
-    }
-    HGDIOBJ old = SelectObject(mem, bmp);
     BLENDFUNCTION bf = {};
     bf.BlendOp = AC_SRC_OVER;
     bf.SourceConstantAlpha = alpha;
     bf.AlphaFormat = 0;
     AlphaBlend(hdc, r.left, r.top, r.right - r.left, r.bottom - r.top,
-               mem, 0, 0, 1, 1, bf);
-    SelectObject(mem, old);
-    DeleteObject(bmp);
-    DeleteDC(mem);
+               s_alphaDc, 0, 0, 1, 1, bf);
 }
 
 void PaintBlockOverlay(HDC hdc)
@@ -301,9 +552,7 @@ void PaintBlockOverlay(HDC hdc)
     RECT clipped = {};
     if (!IntersectRect(&clipped, &r, &rc)) return;
 
-    COLORREF color = (g.theme == 1) ? RGB(58, 110, 165) : RGB(0, 120, 215);
-    BYTE alpha = (g.theme == 1) ? 96 : 64;
-    FillRectAlpha(hdc, clipped, color, alpha);
+    FillRectAlpha(hdc, clipped, RGB(0, 120, 215), 64);
 }
 
 struct LineSelection
@@ -643,22 +892,23 @@ LRESULT CALLBACK BlockEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         }
         case WM_ERASEBKGND:
         {
-            // While a block selection is active the whole client is repainted
-            // from an offscreen bitmap in WM_PAINT; erase directly to the
-            // window here would flash the background before that frame.
-            if (s_block.active)
-                return 1;
-            break;
+            // The whole client is painted from an offscreen bitmap in
+            // WM_PAINT; erasing directly to the window here would flicker.
+            return 1;
         }
         case WM_PAINT:
         {
-            if (!s_block.active)
-                return CallWindowProcW(s_prevEditProc, hwnd, msg, wParam, lParam);
-
             PAINTSTRUCT ps = {};
             HDC hdc = BeginPaint(hwnd, &ps);
             if (!hdc)
                 return 0;
+
+            // RichEdit only invalidates the text area it scrolled, but the
+            // frame below is rendered in full and may change anywhere in the
+            // client (gutter line numbers included). Without resetting the
+            // paint clip the old pixels outside RichEdit's invalidation stay
+            // on screen, leaving overlaid line numbers while scrolling.
+            SelectClipRgn(hdc, nullptr);
 
             RECT rc = {};
             GetClientRect(hwnd, &rc);
@@ -670,41 +920,54 @@ LRESULT CALLBACK BlockEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                 return 0;
             }
 
-            // Render RichEdit and the selection rectangle into one offscreen
-            // bitmap, then copy the finished frame to the window once.
-            HDC mem = CreateCompatibleDC(hdc);
-            HBITMAP bmp = mem ? CreateCompatibleBitmap(hdc, width, height) : nullptr;
-            if (mem && bmp)
+            // Render RichEdit, line numbers, the current-line marker and the
+            // block selection into one reusable back buffer, then copy the
+            // finished frame to the window once.
+            RECT local = { 0, 0, width, height };
+            const SyntaxTheme& theme = GetSyntaxTheme(DefaultSyntaxThemeIndex());
+            HBRUSH bg = CreateSolidBrush(theme.background);
+            if (EnsureBackBuffer(hdc, width, height))
             {
-                HGDIOBJ old = SelectObject(mem, bmp);
-                RECT local = { 0, 0, width, height };
-                const SyntaxTheme& theme = GetSyntaxTheme(g.theme);
-                HBRUSH bg = CreateSolidBrush(theme.background);
-                if (bg)
-                {
-                    FillRect(mem, &local, bg);
-                    DeleteObject(bg);
-                }
+                HDC mem = s_backDc;
+                if (bg) FillRect(mem, &local, bg);
                 CallWindowProcW(s_prevEditProc, hwnd, WM_PRINTCLIENT, (WPARAM)mem,
                                 PRF_CLIENT | PRF_ERASEBKGND);
-                PaintBlockOverlay(mem);
-                BitBlt(hdc, rc.left, rc.top, width, height, mem, rc.left, rc.top, SRCCOPY);
-                SelectObject(mem, old);
+                PaintEditorDecorations(mem, width, height);
+                if (s_block.active)
+                    PaintBlockOverlay(mem);
+                BitBlt(hdc, 0, 0, width, height, mem, 0, 0, SRCCOPY);
             }
-            if (bmp) DeleteObject(bmp);
-            if (mem) DeleteDC(mem);
+            else
+            {
+                // Fallback if a back buffer could not be allocated: still draw
+                // a complete frame directly.
+                if (bg) FillRect(hdc, &local, bg);
+                CallWindowProcW(s_prevEditProc, hwnd, WM_PRINTCLIENT, (WPARAM)hdc,
+                                PRF_CLIENT | PRF_ERASEBKGND);
+                PaintEditorDecorations(hdc, width, height);
+                if (s_block.active)
+                    PaintBlockOverlay(hdc);
+            }
+            if (bg) DeleteObject(bg);
             EndPaint(hwnd, &ps);
             return 0;
         }
         case WM_VSCROLL:
         case WM_HSCROLL:
         case WM_MOUSEWHEEL:
+        {
+            // RichEdit invalidates the scrolled area itself. Our WM_PAINT
+            // always repaints the full client with the decorations, so an
+            // extra InvalidateRect here would only schedule a second repaint
+            // per wheel tick / scrollbar step and make scrolling flicker.
+            return CallWindowProcW(s_prevEditProc, hwnd, msg, wParam, lParam);
+        }
         case WM_SIZE:
         case WM_SETFONT:
         {
             LRESULT res = CallWindowProcW(s_prevEditProc, hwnd, msg, wParam, lParam);
-            if (s_block.active)
-                InvalidateRect(hwnd, nullptr, FALSE);
+            UpdateEditorGutter();
+            InvalidateRect(hwnd, nullptr, FALSE);
             return res;
         }
         default:
@@ -731,6 +994,8 @@ void ShutdownBlockSelection()
         SetWindowLongPtrW(g.hEdit, GWLP_WNDPROC, (LONG_PTR)s_prevEditProc);
     }
     s_prevEditProc = nullptr;
+    DestroyBackBuffer();
+    DestroyAlphaSurface();
 }
 
 bool BlockSelectionActive()
@@ -741,6 +1006,30 @@ bool BlockSelectionActive()
 void BlockSelectionRefresh()
 {
     if (g.hEdit && s_block.active)
+        InvalidateRect(g.hEdit, nullptr, FALSE);
+}
+
+void UpdateEditorGutter()
+{
+    if (!g.hEdit) return;
+    int count = GetLineCountSafe();
+    int digits = GetLineNumberDigits(count);
+    int digitsWidth = MeasureLineNumberWidth(digits);
+    int gutterWidth = digitsWidth + 16;
+    if (gutterWidth < 28) gutterWidth = 28;
+    int leftMargin = gutterWidth + 6;
+    if (gutterWidth == s_gutterWidth && leftMargin == s_appliedLeftMargin)
+        return;
+    s_gutterWidth = gutterWidth;
+    s_appliedLeftMargin = leftMargin;
+    SendMessageW(g.hEdit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN,
+                 MAKELONG(leftMargin, 6));
+    InvalidateRect(g.hEdit, nullptr, FALSE);
+}
+
+void RefreshEditorView()
+{
+    if (g.hEdit)
         InvalidateRect(g.hEdit, nullptr, FALSE);
 }
 

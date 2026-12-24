@@ -129,6 +129,8 @@ void EditToggleWrap()
 {
     g.wrap = !g.wrap;
     SendMessageW(g.hEdit, EM_SETTARGETDEVICE, (WPARAM)nullptr, g.wrap ? 0 : 1);
+    UpdateEditorGutter();
+    RefreshEditorView();
     UpdateMenuChecks();
 }
 
@@ -637,6 +639,8 @@ static void ReplacePerform(CHARRANGE initialSel, bool all)
         UpdateTitle();
         UpdateStatus();
         UpdateMenuChecks();
+        UpdateEditorGutter();
+        RefreshEditorView();
         ScheduleHighlight();
     }
 }

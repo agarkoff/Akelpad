@@ -55,35 +55,6 @@ static const SyntaxTheme g_themes[] =
         RGB(200, 30, 30)    // SYN_INVALID
     },
     (1u << SYN_KEYWORD) | (1u << SYN_HEADING) | (1u << SYN_TAG),
-    (1u << SYN_DOC_COMMENT) | (1u << SYN_QUOTE)),
-
-    // IDEA Dark (Darcula / new dark UI palette)
-    MakeTheme(L"idea-dark", L"IDEA Dark", RGB(43, 43, 43), RGB(169, 183, 198),
-    {
-        RGB(169, 183, 198), // SYN_DEFAULT       #A9B7C6
-        RGB(204, 120, 50),  // SYN_KEYWORD       #CC7832
-        RGB(204, 120, 50),  // SYN_TYPE          #CC7832
-        RGB(106, 135, 89),  // SYN_STRING        #6A8759
-        RGB(104, 151, 187), // SYN_NUMBER        #6897BB
-        RGB(128, 128, 128), // SYN_COMMENT       #808080
-        RGB(128, 128, 128), // SYN_DOC_COMMENT   #808080
-        RGB(187, 181, 41),  // SYN_PREPROCESSOR  #BBB529
-        RGB(187, 181, 41),  // SYN_ANNOTATION    #BBB529
-        RGB(255, 198, 109), // SYN_FUNCTION      #FFC66D
-        RGB(169, 183, 198), // SYN_CLASS
-        RGB(152, 118, 170), // SYN_CONSTANT      #9876AA
-        RGB(232, 191, 106), // SYN_TAG           #E8BF6A
-        RGB(186, 186, 186), // SYN_ATTRIBUTE     #BABABA
-        RGB(106, 135, 89),  // SYN_ATTRIBUTE_VALUE #6A8759
-        RGB(152, 118, 170), // SYN_PROPERTY      #9876AA
-        RGB(152, 118, 170), // SYN_VARIABLE      #9876AA
-        RGB(255, 198, 109), // SYN_HEADING       #FFC66D
-        RGB(40, 123, 222),  // SYN_LINK          #287BDE
-        RGB(165, 194, 97),  // SYN_CODE          #A5C261
-        RGB(128, 128, 128), // SYN_QUOTE         #808080
-        RGB(255, 107, 104)  // SYN_INVALID
-    },
-    (1u << SYN_KEYWORD) | (1u << SYN_HEADING) | (1u << SYN_TAG),
     (1u << SYN_DOC_COMMENT) | (1u << SYN_QUOTE))
 };
 
@@ -101,7 +72,7 @@ const SyntaxTheme& GetSyntaxTheme(int index)
 
 int DefaultSyntaxThemeIndex()
 {
-    return 0; // IDEA Light
+    return 0;
 }
 
 int LanguageCount()

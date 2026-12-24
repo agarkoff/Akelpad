@@ -91,10 +91,6 @@ void UpdateMenuChecks()
 
     CheckMenuItem(g.hMenu, IDM_VIEW_HIGHLIGHT, MF_BYCOMMAND |
                   (g.highlight ? MF_CHECKED : MF_UNCHECKED));
-    CheckMenuItem(g.hMenu, IDM_VIEW_THEME_LIGHT, MF_BYCOMMAND |
-                  (g.theme == 0 ? MF_CHECKED : MF_UNCHECKED));
-    CheckMenuItem(g.hMenu, IDM_VIEW_THEME_DARK, MF_BYCOMMAND |
-                  (g.theme == 1 ? MF_CHECKED : MF_UNCHECKED));
     CheckMenuItem(g.hMenu, IDM_EDIT_WRAP, MF_BYCOMMAND |
                   (g.wrap ? MF_CHECKED : MF_UNCHECKED));
     CheckMenuItem(g.hMenu, IDM_EDIT_KEEPSPACE, MF_BYCOMMAND |
@@ -141,7 +137,7 @@ static COLORREF gGapBrushColor = 0;
 
 static COLORREF GetEditorGapColor()
 {
-    const SyntaxTheme& theme = GetSyntaxTheme(g.theme);
+    const SyntaxTheme& theme = GetSyntaxTheme(DefaultSyntaxThemeIndex());
     int r = GetRValue(theme.background);
     int gr = GetGValue(theme.background);
     int b = GetBValue(theme.background);
@@ -193,7 +189,6 @@ static LRESULT CALLBACK MainWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
             g.hFileMenu = GetSubMenu(g.hMenu, 0);
             g.hViewMenu = GetSubMenu(g.hMenu, 3);
             g.hLangMenu = GetSubMenu(g.hViewMenu, 2);
-            g.hThemeMenu = GetSubMenu(g.hViewMenu, 3);
             g.hRecentMenu = GetSubMenu(g.hFileMenu, 10);
 
             g.hStatus = CreateWindowExW(0, STATUSCLASSNAMEW, L"",
@@ -263,7 +258,9 @@ static LRESULT CALLBACK MainWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
                 int editH = h - sh - kEditorTopGap;
                 if (editH < 0) editH = 0;
                 MoveWindow(g.hEdit, 0, kEditorTopGap, w, editH, TRUE);
+                UpdateEditorGutter();
                 BlockSelectionRefresh();
+                RefreshEditorView();
             }
             return 0;
         }
@@ -380,20 +377,6 @@ static LRESULT CALLBACK MainWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
                     UpdateMenuChecks();
                     UpdateStatus();
                     break;
-                case IDM_VIEW_THEME_LIGHT:
-                    g.theme = 0;
-                    ApplyThemeToEditor();
-                    HighlightNow();
-                    UpdateMenuChecks();
-                    break;
-                case IDM_VIEW_THEME_DARK:
-                    g.theme = 1;
-                    if (g.theme >= SyntaxThemeCount()) g.theme = SyntaxThemeCount() - 1;
-                    ApplyThemeToEditor();
-                    HighlightNow();
-                    UpdateMenuChecks();
-                    break;
-
                 case IDM_ENCODING_OPEN_AUTO: FileOpenAs(-1); break;
                 case IDM_ENCODING_OPEN_UTF8: FileOpenAs(ENC_UTF8); break;
                 case IDM_ENCODING_OPEN_UTF16LE: FileOpenAs(ENC_UTF16LE); break;
@@ -558,10 +541,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow)
     if (!RegisterClassW(&wc))
         return 0;
 
-    // Native Win32 double buffering: Windows paints the main window and all
-    // its descendants into one offscreen buffer, so RichEdit repaints while
-    // dragging a block selection do not flicker.
-    HWND hWnd = CreateWindowExW(WS_EX_ACCEPTFILES | WS_EX_COMPOSITED, kMainClass, kAppTitle,
+    // The editor paints each frame into its own back buffer (see WM_PAINT in
+    // editor_block.cpp). WS_EX_COMPOSITED on the parent is redundant here and
+    // makes wheel/scrollbar scrolling of RichEdit noticeably flickery and slow.
+    HWND hWnd = CreateWindowExW(WS_EX_ACCEPTFILES, kMainClass, kAppTitle,
                                 WS_OVERLAPPEDWINDOW,
                                 CW_USEDEFAULT, CW_USEDEFAULT,
                                 CW_USEDEFAULT, CW_USEDEFAULT,

@@ -96,13 +96,15 @@ void SetEditorText(const std::wstring& text)
     CHARRANGE cr = { 0, 0 };
     SendMessageW(g.hEdit, EM_EXSETSEL, 0, (LPARAM)&cr);
     g.suppressChange = false;
+    UpdateEditorGutter();
+    RefreshEditorView();
 }
 
 // ------------------------------------------------------------------ Formatting
 
 static void ApplyDefaultCharFormat(bool includeFont)
 {
-    const SyntaxTheme& theme = GetSyntaxTheme(g.theme);
+    const SyntaxTheme& theme = GetSyntaxTheme(DefaultSyntaxThemeIndex());
     CHARFORMAT2W cf = {};
     cf.cbSize = sizeof(cf);
     cf.dwMask = CFM_COLOR | CFM_BOLD | CFM_ITALIC;
@@ -138,13 +140,14 @@ void ApplyEditorFont()
     ApplyDefaultCharFormat(true);
     g.inHighlight = oldInHighlight;
     SetTabSizeSetting();
+    UpdateEditorGutter();
     BlockSelectionRefresh();
 }
 
 void ApplyThemeToEditor()
 {
     if (!g.hEdit) return;
-    const SyntaxTheme& theme = GetSyntaxTheme(g.theme);
+    const SyntaxTheme& theme = GetSyntaxTheme(DefaultSyntaxThemeIndex());
     bool oldInHighlight = g.inHighlight;
     g.inHighlight = true;
     SendMessageW(g.hEdit, EM_SETBKGNDCOLOR, 0, theme.background);
@@ -192,7 +195,7 @@ void HighlightNow()
     if (!g.hEdit || g.inHighlight) return;
 
     g.inHighlight = true;
-    const SyntaxTheme& theme = GetSyntaxTheme(g.theme);
+    const SyntaxTheme& theme = GetSyntaxTheme(DefaultSyntaxThemeIndex());
     std::vector<HighlightRun> runs;
 
     if (g.highlight && g.language > LANG_PLAIN)
@@ -351,6 +354,8 @@ void OnEditorChanged()
         UpdateMenuChecks();
     }
     UpdateStatus();
+    UpdateEditorGutter();
+    RefreshEditorView();
     ScheduleHighlight();
 }
 
@@ -360,6 +365,7 @@ void OnEditorSelectionChanged()
     if (BlockSelectionActive())
         BlockSelectionClear();
     UpdateStatus();
+    RefreshEditorView();
 }
 
 // ------------------------------------------------------------------ Settings
@@ -387,7 +393,6 @@ void LoadSettings()
     g.logFont.lfQuality = CLEARTYPE_QUALITY;
     g.logFont.lfPitchAndFamily = FIXED_PITCH | FF_MODERN;
 
-    g.theme = DefaultSyntaxThemeIndex();
     g.highlight = true;
     g.wrap = false;
     g.keepSpace = false;
@@ -400,8 +405,6 @@ void LoadSettings()
     if (RegOpenKeyExW(HKEY_CURRENT_USER, SETTINGS_KEY, 0, KEY_READ, &key) != ERROR_SUCCESS)
         return;
 
-    g.theme = (int)ReadRegDword(key, L"Theme", (DWORD)g.theme);
-    if (g.theme < 0 || g.theme >= SyntaxThemeCount()) g.theme = 0;
     g.highlight = ReadRegDword(key, L"Highlight", g.highlight ? 1 : 0) != 0;
     g.wrap = ReadRegDword(key, L"Wrap", g.wrap ? 1 : 0) != 0;
     g.keepSpace = ReadRegDword(key, L"KeepSpace", g.keepSpace ? 1 : 0) != 0;
@@ -466,7 +469,7 @@ void SaveSettings()
         RegSetValueExW(key, name, 0, REG_DWORD, (const BYTE*)&value, sizeof(value));
     };
 
-    setDword(L"Theme", (DWORD)g.theme);
+    RegDeleteValueW(key, L"Theme");
     setDword(L"Highlight", g.highlight ? 1 : 0);
     setDword(L"Wrap", g.wrap ? 1 : 0);
     setDword(L"KeepSpace", g.keepSpace ? 1 : 0);

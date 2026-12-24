@@ -5,7 +5,7 @@
 ## Что изменилось
 
 - **Подсветка синтаксиса** на основе лексера, написанного с нуля (без внешних библиотек).
-- **Темы IntelliJ IDEA**: `IDEA Light` и `IDEA Dark` (переключаются в меню `Вид → Тема`).
+- **Светлая тема IntelliJ IDEA** (`IDEA Light`).
 - **Основные языки**: C, C++, C#, Java, Kotlin, Scala, Groovy, Python, JavaScript, TypeScript,
   PHP, Go, Rust, Swift, Dart, Ruby, Lua, Perl, Bash/Shell, PowerShell, SQL, HTML, XML, CSS,
   SCSS/LESS, JSON, YAML, Markdown, INI, TOML, Batch, Pascal/Delphi, Assembler, Objective-C,
@@ -41,7 +41,17 @@ MSBuild .\myAkelpad.sln /p:Configuration=Release /p:Platform=x64
 ```
 
 Готовый исполняемый файл: `bin\x64\Release\myAkelpad.exe` (в корне также лежит собранная копия
-`myAkelpad.exe`). Поддерживаются конфигурации `Debug`/`Release` для `Win32` и `x64`.
+`myAkelpad.exe`, она обновляется автоматически при сборке `Release|x64`). Поддерживаются
+конфигурации `Debug`/`Release` для `Win32` и `x64`.
+
+Гейт проверяет, что все активные копии `myAkelpad.exe` собраны из актуальных исходников
+и корневая копия совпадает с `bin\x64\Release\myAkelpad.exe`:
+
+```powershell
+pwsh .\check-copies.ps1
+# или через MSBuild
+MSBuild .\myAkelpad.sln /t:CheckCopies /p:Configuration=Release /p:Platform=x64
+```
 
 ## Структура исходников
 
@@ -56,5 +66,5 @@ MSBuild .\myAkelpad.sln /p:Configuration=Release /p:Platform=x64
 | `syntax_markup.cpp` | HTML/XML (включая встроенные JS/CSS) и CSS/SCSS |
 | `syntax_data.cpp` | JSON, YAML, INI/TOML, Markdown |
 | `syntax_lexer.cpp` | инфраструктура лексера, строки, числа, словари слов |
-| `syntax.cpp` | темы IDEA Light/Dark, определение языка |
+| `syntax.cpp` | светлая тема IDEA Light, определение языка |
 | `akelpad.rc`, `resource.h` | русскоязычные меню, диалоги, акселераторы, иконка |

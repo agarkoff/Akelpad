@@ -63,8 +63,6 @@
 // View menu
 #define IDM_VIEW_HIGHLIGHT          40026
 #define IDM_VIEW_LANGUAGE           40027
-#define IDM_VIEW_THEME_LIGHT        40028
-#define IDM_VIEW_THEME_DARK         40029
 
 // Encoding menu
 #define IDM_ENCODING_OPEN_AUTO      40030
