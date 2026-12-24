@@ -28,6 +28,14 @@ enum TextEncoding
     ENC_ANSI
 };
 
+struct RecentFilePosition
+{
+    int line = -1;
+    int column = 0;
+    LONG scrollX = 0;
+    LONG scrollY = 0;
+};
+
 struct AppState
 {
     HINSTANCE hInstance = nullptr;
@@ -67,6 +75,7 @@ struct AppState
     UINT_PTR highlightTimer = 0;
 
     std::vector<std::wstring> recent;
+    std::vector<RecentFilePosition> recentPositions;
 
     PAGESETUPDLGW psd = {};
     PRINTDLGW pd = {};

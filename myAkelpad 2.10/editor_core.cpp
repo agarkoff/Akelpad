@@ -12,6 +12,9 @@ AppState g;
 #define APP_TITLE L"myAkelPad"
 #define SETTINGS_KEY L"Software\\myAkelPad"
 
+static_assert(sizeof(RecentFilePosition) == 4 * sizeof(LONG),
+              "RecentFilePosition must have a stable binary layout");
+
 static const UINT_PTR IDT_HIGHLIGHT = 1;
 
 static int GetScreenDpiY()
@@ -379,6 +382,71 @@ static DWORD ReadRegDword(HKEY key, const wchar_t* name, DWORD def)
     return def;
 }
 
+static int FindRecentFileIndex(const std::wstring& path)
+{
+    if (path.empty()) return -1;
+    for (size_t i = 0; i < g.recent.size(); ++i)
+    {
+        if (_wcsicmp(g.recent[i].c_str(), path.c_str()) == 0)
+            return (int)i;
+    }
+    return -1;
+}
+
+static void CaptureCurrentRecentState()
+{
+    if (!g.filePath.empty() && g.hEdit && IsWindow(g.hEdit))
+    {
+        int index = FindRecentFileIndex(g.filePath);
+        if (index >= 0 && index < (int)g.recentPositions.size())
+        {
+            CHARRANGE cr = {};
+            SendMessageW(g.hEdit, EM_EXGETSEL, 0, (LPARAM)&cr);
+            long cp = cr.cpMin;
+            if (cp < 0) cp = 0;
+            int line = (int)SendMessageW(g.hEdit, EM_EXLINEFROMCHAR, 0, (LPARAM)cp);
+            if (line < 0) line = 0;
+            long lineStart = (long)SendMessageW(g.hEdit, EM_LINEINDEX, (WPARAM)line, 0);
+            if (lineStart < 0)
+            {
+                line = 0;
+                lineStart = 0;
+            }
+            long column = cp - lineStart;
+            if (column < 0) column = 0;
+
+            POINT pt = {};
+            SendMessageW(g.hEdit, EM_GETSCROLLPOS, 0, (LPARAM)&pt);
+            RecentFilePosition& pos = g.recentPositions[(size_t)index];
+            pos.line = line;
+            pos.column = (int)column;
+            pos.scrollX = pt.x;
+            pos.scrollY = pt.y;
+        }
+    }
+}
+
+static void RestoreRecentPosition(const RecentFilePosition& pos)
+{
+    if (!g.hEdit || pos.line < 0) return;
+    int lineCount = (int)SendMessageW(g.hEdit, EM_GETLINECOUNT, 0, 0);
+    if (lineCount < 1) lineCount = 1;
+    int line = pos.line;
+    if (line >= lineCount) line = lineCount - 1;
+    if (line < 0) line = 0;
+    long lineStart = (long)SendMessageW(g.hEdit, EM_LINEINDEX, (WPARAM)line, 0);
+    if (lineStart < 0) return;
+    int lineLength = (int)SendMessageW(g.hEdit, EM_LINELENGTH, (WPARAM)lineStart, 0);
+    if (lineLength < 0) lineLength = 0;
+    int column = pos.column;
+    if (column < 0) column = 0;
+    if (column > lineLength) column = lineLength;
+    CHARRANGE cr = { lineStart + column, lineStart + column };
+    SendMessageW(g.hEdit, EM_EXSETSEL, 0, (LPARAM)&cr);
+    POINT pt = { (LONG)pos.scrollX, (LONG)pos.scrollY };
+    SendMessageW(g.hEdit, EM_SETSCROLLPOS, 0, (LPARAM)&pt);
+}
+
 void LoadSettings()
 {
     // Defaults
@@ -400,6 +468,7 @@ void LoadSettings()
     g.tabSize = 4;
     wcsncpy_s(g.delimiters, L" ;", _TRUNCATE);
     g.recent.clear();
+    g.recentPositions.clear();
 
     HKEY key = nullptr;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, SETTINGS_KEY, 0, KEY_READ, &key) != ERROR_SUCCESS)
@@ -454,11 +523,30 @@ void LoadSettings()
             }
         }
     }
+
+    g.recentPositions.assign(g.recent.size(), RecentFilePosition());
+    size = 0;
+    if (RegQueryValueExW(key, L"RecentPositions", nullptr, &type, nullptr, &size) == ERROR_SUCCESS &&
+        type == REG_BINARY && size == g.recent.size() * sizeof(RecentFilePosition))
+    {
+        std::vector<RecentFilePosition> loaded(g.recent.size());
+        if (RegQueryValueExW(key, L"RecentPositions", nullptr, &type,
+                             (LPBYTE)loaded.data(), &size) == ERROR_SUCCESS &&
+            size == loaded.size() * sizeof(RecentFilePosition))
+        {
+            for (size_t i = 0; i < loaded.size(); ++i)
+            {
+                if (loaded[i].line >= 0 && loaded[i].column >= 0)
+                    g.recentPositions[i] = loaded[i];
+            }
+        }
+    }
     RegCloseKey(key);
 }
 
 void SaveSettings()
 {
+    CaptureCurrentRecentState();
     HKEY key = nullptr;
     if (RegCreateKeyExW(HKEY_CURRENT_USER, SETTINGS_KEY, 0, nullptr, REG_OPTION_NON_VOLATILE,
                         KEY_WRITE, nullptr, &key, nullptr) != ERROR_SUCCESS)
@@ -491,6 +579,18 @@ void SaveSettings()
     RegSetValueExW(key, L"Recent", 0, REG_MULTI_SZ, (const BYTE*)multi.data(),
                    (DWORD)(multi.size() * sizeof(wchar_t)));
 
+    g.recentPositions.resize(g.recent.size(), RecentFilePosition());
+    if (!g.recentPositions.empty())
+    {
+        RegSetValueExW(key, L"RecentPositions", 0, REG_BINARY,
+                       (const BYTE*)g.recentPositions.data(),
+                       (DWORD)(g.recentPositions.size() * sizeof(RecentFilePosition)));
+    }
+    else
+    {
+        RegDeleteValueW(key, L"RecentPositions");
+    }
+
     RegCloseKey(key);
 }
 
@@ -510,17 +610,25 @@ static std::wstring MakeFullPath(const std::wstring& path)
 static void AddRecentFile(const std::wstring& path)
 {
     if (path.empty()) return;
-    for (auto it = g.recent.begin(); it != g.recent.end(); ++it)
+    g.recentPositions.resize(g.recent.size(), RecentFilePosition());
+    RecentFilePosition pos;
+    for (size_t i = 0; i < g.recent.size(); ++i)
     {
-        if (_wcsicmp(it->c_str(), path.c_str()) == 0)
+        if (_wcsicmp(g.recent[i].c_str(), path.c_str()) == 0)
         {
-            g.recent.erase(it);
+            if (i < g.recentPositions.size())
+                pos = g.recentPositions[i];
+            g.recent.erase(g.recent.begin() + i);
+            if (i < g.recentPositions.size())
+                g.recentPositions.erase(g.recentPositions.begin() + i);
             break;
         }
     }
     g.recent.insert(g.recent.begin(), path);
+    g.recentPositions.insert(g.recentPositions.begin(), pos);
     if (g.recent.size() > RECENTFILES)
         g.recent.resize(RECENTFILES);
+    g.recentPositions.resize(g.recent.size(), RecentFilePosition());
     RebuildRecentMenu();
     SaveSettings();
 }
@@ -784,6 +892,7 @@ static bool ConfirmDiscardChanges()
 void FileOpenPath(const std::wstring& path, int forcedMode, bool /*mustExist*/)
 {
     if (path.empty()) return;
+    CaptureCurrentRecentState();
     if (!ConfirmDiscardChanges()) return;
 
     std::vector<unsigned char> bytes;
@@ -799,6 +908,16 @@ void FileOpenPath(const std::wstring& path, int forcedMode, bool /*mustExist*/)
     NormalizeNewlines(decoded.text, normalized, unix);
 
     std::wstring full = MakeFullPath(path);
+    RecentFilePosition savedPos;
+    bool hasSavedPos = false;
+    int recentIndex = FindRecentFileIndex(full);
+    if (recentIndex >= 0 && recentIndex < (int)g.recentPositions.size() &&
+        g.recentPositions[(size_t)recentIndex].line >= 0)
+    {
+        savedPos = g.recentPositions[(size_t)recentIndex];
+        hasSavedPos = true;
+    }
+
     g.filePath = full;
     g.encoding = decoded.encoding;
     g.bom = decoded.bom;
@@ -809,8 +928,6 @@ void FileOpenPath(const std::wstring& path, int forcedMode, bool /*mustExist*/)
     SetEditorText(normalized);
     g.modified = false;
 
-    AddRecentFile(full);
-
     ApplyThemeToEditor();
     HighlightNow();
     g.modified = false;
@@ -819,6 +936,10 @@ void FileOpenPath(const std::wstring& path, int forcedMode, bool /*mustExist*/)
     UpdateStatus();
     UpdateMenuChecks();
     SetFocus(g.hEdit);
+    if (hasSavedPos)
+        RestoreRecentPosition(savedPos);
+    AddRecentFile(full);
+    UpdateStatus();
 }
 
 void OpenStartupFile(const std::wstring& path)
@@ -829,6 +950,8 @@ void OpenStartupFile(const std::wstring& path)
 void FileNew()
 {
     if (!ConfirmDiscardChanges()) return;
+    CaptureCurrentRecentState();
+    SaveSettings();
     g.filePath.clear();
     g.encoding = ENC_UTF8;
     g.bom = false;

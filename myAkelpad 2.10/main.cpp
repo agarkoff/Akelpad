@@ -474,8 +474,8 @@ static LRESULT CALLBACK MainWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
                 DeleteObject(gGapBrush);
                 gGapBrush = nullptr;
             }
-            DestroyEditorResources();
             SaveSettings();
+            DestroyEditorResources();
             PostQuitMessage(0);
             return 0;
     }
