@@ -257,7 +257,7 @@ void HighlightNow()
     // is left untouched.
     if (!g.modified)
         SendMessageW(g.hEdit, EM_SETMODIFY, FALSE, 0);
-    InvalidateRect(g.hEdit, nullptr, FALSE);
+    RefreshEditorView();
 }
 
 void InitEditorControl()

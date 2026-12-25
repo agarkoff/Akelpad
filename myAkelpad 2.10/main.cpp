@@ -545,7 +545,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow)
     // editor_block.cpp). WS_EX_COMPOSITED on the parent is redundant here and
     // makes wheel/scrollbar scrolling of RichEdit noticeably flickery and slow.
     HWND hWnd = CreateWindowExW(WS_EX_ACCEPTFILES, kMainClass, kAppTitle,
-                                WS_OVERLAPPEDWINDOW,
+                                WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                                 CW_USEDEFAULT, CW_USEDEFAULT,
                                 CW_USEDEFAULT, CW_USEDEFAULT,
                                 nullptr, nullptr, hInstance, nullptr);

@@ -35,7 +35,11 @@ struct ColumnCaretState
 
 ColumnCaretState s_carets;
 bool s_swallowChar = false;
+bool s_inScrollUpdate = false;
 WNDPROC s_prevEditProc = nullptr;
+HWND s_hGutter = nullptr;
+int s_gutterScrollX = -1;
+int s_gutterScrollY = -1;
 
 int s_gutterWidth = 0;
 int s_appliedLeftMargin = 0;
@@ -47,6 +51,62 @@ HBITMAP s_backBmp = nullptr;
 HGDIOBJ s_backOldBmp = nullptr;
 int s_backWidth = 0;
 int s_backHeight = 0;
+
+HDC s_gutterDc = nullptr;
+HBITMAP s_gutterBmp = nullptr;
+HGDIOBJ s_gutterOldBmp = nullptr;
+int s_gutterBmpWidth = 0;
+int s_gutterBmpHeight = 0;
+
+bool EnsureGutterBackBuffer(HDC hdc, int width, int height)
+{
+    if (!s_gutterDc)
+        s_gutterDc = CreateCompatibleDC(hdc);
+    if (!s_gutterDc)
+        return false;
+    if (s_gutterBmp && width <= s_gutterBmpWidth && height <= s_gutterBmpHeight)
+        return true;
+    if (s_gutterBmp)
+    {
+        if (s_gutterOldBmp)
+            SelectObject(s_gutterDc, s_gutterOldBmp);
+        DeleteObject(s_gutterBmp);
+        s_gutterBmp = nullptr;
+        s_gutterOldBmp = nullptr;
+    }
+    s_gutterBmp = CreateCompatibleBitmap(hdc, width, height);
+    if (!s_gutterBmp)
+        return false;
+    s_gutterOldBmp = SelectObject(s_gutterDc, s_gutterBmp);
+    if (!s_gutterOldBmp)
+    {
+        DeleteObject(s_gutterBmp);
+        s_gutterBmp = nullptr;
+        return false;
+    }
+    s_gutterBmpWidth = width;
+    s_gutterBmpHeight = height;
+    return true;
+}
+
+void DestroyGutterBackBuffer()
+{
+    if (s_gutterDc)
+    {
+        if (s_gutterBmp)
+        {
+            if (s_gutterOldBmp)
+                SelectObject(s_gutterDc, s_gutterOldBmp);
+            DeleteObject(s_gutterBmp);
+        }
+        DeleteDC(s_gutterDc);
+    }
+    s_gutterDc = nullptr;
+    s_gutterBmp = nullptr;
+    s_gutterOldBmp = nullptr;
+    s_gutterBmpWidth = 0;
+    s_gutterBmpHeight = 0;
+}
 
 bool EnsureBackBuffer(HDC hdc, int width, int height)
 {
@@ -342,9 +402,10 @@ int GetCurrentCaretLine()
     return GetCaretLineIndex();
 }
 
-void PaintEditorDecorations(HDC hdc, int width, int height)
+void PaintGutter(HDC hdc, int width, int height)
 {
     if (!hdc || width <= 0 || height <= 0) return;
+    if (!g.hEdit || !IsWindow(g.hEdit)) return;
 
     int count = GetLineCountSafe();
     int currentLine = GetCurrentCaretLine();
@@ -355,24 +416,6 @@ void PaintEditorDecorations(HDC hdc, int width, int height)
     COLORREF separator = RGB(220, 220, 220);
     COLORREF numberColor = RGB(150, 150, 150);
     COLORREF currentNumberColor = RGB(40, 40, 40);
-    COLORREF lineColor = RGB(0, 120, 215);
-    BYTE lineAlpha = 18;
-
-    // Subtle current-line background in the text area.
-    int top = GetLineTop(currentLine);
-    if (top >= 0)
-    {
-        int bottom = 0;
-        if (currentLine + 1 < count)
-            bottom = GetLineTop(currentLine + 1);
-        if (bottom <= top)
-            bottom = top + GetLineHeight();
-        RECT lineRect = { s_gutterWidth + 1, top, width, bottom };
-        RECT clipped = {};
-        RECT client = { 0, 0, width, height };
-        if (IntersectRect(&clipped, &lineRect, &client))
-            FillRectAlpha(hdc, clipped, lineColor, lineAlpha);
-    }
 
     int gutter = s_gutterWidth;
     if (gutter > width) gutter = width;
@@ -430,6 +473,58 @@ void PaintEditorDecorations(HDC hdc, int width, int height)
     SetTextColor(hdc, oldColor);
     SetBkMode(hdc, oldBk);
     if (oldFont) SelectObject(hdc, oldFont);
+
+    SCROLLINFO si = {};
+    si.cbSize = sizeof(si);
+    si.fMask = SIF_POS;
+    if (GetScrollInfo(g.hEdit, SB_HORZ, &si))
+        s_gutterScrollX = si.nPos;
+    si.fMask = SIF_POS;
+    if (GetScrollInfo(g.hEdit, SB_VERT, &si))
+        s_gutterScrollY = si.nPos;
+}
+
+void SyncGutterWithScroll()
+{
+    if (!s_hGutter || !IsWindow(s_hGutter) || !g.hEdit || !IsWindow(g.hEdit)) return;
+    SCROLLINFO si = {};
+    si.cbSize = sizeof(si);
+    si.fMask = SIF_POS;
+    int x = -1, y = -1;
+    if (GetScrollInfo(g.hEdit, SB_HORZ, &si)) x = si.nPos;
+    si.fMask = SIF_POS;
+    if (GetScrollInfo(g.hEdit, SB_VERT, &si)) y = si.nPos;
+    if (x != s_gutterScrollX || y != s_gutterScrollY)
+        InvalidateRect(s_hGutter, nullptr, FALSE);
+}
+
+void PaintEditorDecorations(HDC hdc, int width, int height)
+{
+    if (!hdc || width <= 0 || height <= 0) return;
+
+    int count = GetLineCountSafe();
+    int currentLine = GetCurrentCaretLine();
+    if (currentLine < 0) currentLine = 0;
+    if (currentLine >= count) currentLine = count - 1;
+
+    COLORREF lineColor = RGB(0, 120, 215);
+    BYTE lineAlpha = 18;
+
+    // Subtle current-line background in the text area.
+    int top = GetLineTop(currentLine);
+    if (top >= 0)
+    {
+        int bottom = 0;
+        if (currentLine + 1 < count)
+            bottom = GetLineTop(currentLine + 1);
+        if (bottom <= top)
+            bottom = top + GetLineHeight();
+        RECT lineRect = { s_gutterWidth + 1, top, width, bottom };
+        RECT clipped = {};
+        RECT client = { 0, 0, width, height };
+        if (IntersectRect(&clipped, &lineRect, &client))
+            FillRectAlpha(hdc, clipped, lineColor, lineAlpha);
+    }
 }
 
 int LineFromYWithCount(int y, int count)
@@ -1428,6 +1523,73 @@ void UpdateBlockDrag(int x, int y)
     InvalidateRect(g.hEdit, nullptr, FALSE);
 }
 
+void UpdateGutterWindow()
+{
+    if (!s_hGutter || !g.hEdit || !g.hMain || !IsWindow(s_hGutter)) return;
+    RECT client = {};
+    GetClientRect(g.hEdit, &client);
+    POINT origin = { 0, 0 };
+    MapWindowPoints(g.hEdit, g.hMain, &origin, 1);
+    int width = s_gutterWidth + 1;
+    int height = client.bottom - client.top;
+    SetWindowPos(s_hGutter, HWND_TOP, origin.x, origin.y, width, height, SWP_NOACTIVATE);
+}
+
+LRESULT CALLBACK GutterWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    switch (msg)
+    {
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_PAINT:
+        {
+            PAINTSTRUCT ps = {};
+            HDC hdc = BeginPaint(hwnd, &ps);
+            if (!hdc)
+                return 0;
+            RECT rc = {};
+            GetClientRect(hwnd, &rc);
+            int width = rc.right - rc.left;
+            int height = rc.bottom - rc.top;
+            if (width > 0 && height > 0)
+            {
+                if (EnsureGutterBackBuffer(hdc, width, height))
+                {
+                    PaintGutter(s_gutterDc, width, height);
+                    BitBlt(hdc, 0, 0, width, height, s_gutterDc, 0, 0, SRCCOPY);
+                }
+                else
+                {
+                    PaintGutter(hdc, width, height);
+                }
+            }
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONUP:
+        case WM_LBUTTONDBLCLK:
+        case WM_MOUSEMOVE:
+        case WM_RBUTTONDOWN:
+        case WM_RBUTTONUP:
+        case WM_RBUTTONDBLCLK:
+        case WM_MOUSEWHEEL:
+        case WM_MOUSEHWHEEL:
+        {
+            if (g.hEdit && IsWindow(g.hEdit))
+            {
+                if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK || msg == WM_RBUTTONDOWN)
+                    SetFocus(g.hEdit);
+                return SendMessageW(g.hEdit, msg, wParam, lParam);
+            }
+            break;
+        }
+        default:
+            break;
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
 LRESULT CALLBACK BlockEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     switch (msg)
@@ -1597,6 +1759,20 @@ LRESULT CALLBACK BlockEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         }
         case WM_PAINT:
         {
+            if (s_inScrollUpdate)
+            {
+                // RichEdit scrolls by bit-blitting the client itself and may
+                // repaint synchronously while handling a scroll message, before
+                // it finishes moving the pixels. Skip that intermediate frame;
+                // the scroll handler invalidates the whole client afterwards so
+                // a single correct frame is rendered from the back buffer.
+                PAINTSTRUCT skip = {};
+                HDC skipDc = BeginPaint(hwnd, &skip);
+                if (skipDc)
+                    EndPaint(hwnd, &skip);
+                return 0;
+            }
+
             PAINTSTRUCT ps = {};
             HDC hdc = BeginPaint(hwnd, &ps);
             if (!hdc)
@@ -1652,18 +1828,30 @@ LRESULT CALLBACK BlockEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                     PaintColumnCarets(hdc);
             }
             if (bg) DeleteObject(bg);
+            SyncGutterWithScroll();
             EndPaint(hwnd, &ps);
             return 0;
         }
         case WM_VSCROLL:
         case WM_HSCROLL:
         case WM_MOUSEWHEEL:
+        case WM_MOUSEHWHEEL:
         {
-            // RichEdit invalidates the scrolled area itself. Our WM_PAINT
-            // always repaints the full client with the decorations, so an
-            // extra InvalidateRect here would only schedule a second repaint
-            // per wheel tick / scrollbar step and make scrolling flicker.
-            return CallWindowProcW(s_prevEditProc, hwnd, msg, wParam, lParam);
+            // RichEdit scrolls by bit-blitting its own client pixels. The
+            // gutter lives in a separate clipped sibling window, so the
+            // scrolled pixels never include line numbers; skip RichEdit's
+            // intermediate paint and render one clean frame afterwards.
+            s_inScrollUpdate = true;
+            LRESULT res = CallWindowProcW(s_prevEditProc, hwnd, msg, wParam, lParam);
+            s_inScrollUpdate = false;
+            if (s_hGutter && IsWindow(s_hGutter))
+            {
+                RedrawWindow(s_hGutter, nullptr, nullptr,
+                             RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
+            }
+            RedrawWindow(hwnd, nullptr, nullptr,
+                         RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
+            return res;
         }
         case WM_SIZE:
         case WM_SETFONT:
@@ -1710,6 +1898,32 @@ void InitBlockSelection()
     s_block = BlockSelectionState();
     s_carets = ColumnCaretState();
     s_swallowChar = false;
+    s_inScrollUpdate = false;
+    s_gutterScrollX = -1;
+    s_gutterScrollY = -1;
+
+    // The gutter is a separate child window layered over the editor's left
+    // margin. With WS_CLIPSIBLINGS on the editor, RichEdit's scroll bit-blits
+    // are clipped away from the gutter, so line numbers can never be shifted
+    // or duplicated by scrolling.
+    LONG_PTR style = GetWindowLongPtrW(g.hEdit, GWL_STYLE);
+    SetWindowLongPtrW(g.hEdit, GWL_STYLE, style | WS_CLIPSIBLINGS);
+
+    WNDCLASSW gutterClass = {};
+    gutterClass.style = CS_HREDRAW | CS_VREDRAW;
+    gutterClass.lpfnWndProc = GutterWndProc;
+    gutterClass.hInstance = GetModuleHandleW(nullptr);
+    gutterClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    gutterClass.lpszClassName = L"myAkelPadGutter";
+    RegisterClassW(&gutterClass);
+
+    if (g.hMain)
+    {
+        s_hGutter = CreateWindowExW(0, L"myAkelPadGutter", L"",
+            WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+            0, 0, 0, 0, g.hMain, nullptr, GetModuleHandleW(nullptr), nullptr);
+    }
+
     LONG_PTR prev = SetWindowLongPtrW(g.hEdit, GWLP_WNDPROC, (LONG_PTR)BlockEditProc);
     s_prevEditProc = (WNDPROC)prev;
 }
@@ -1719,12 +1933,19 @@ void ShutdownBlockSelection()
     s_block = BlockSelectionState();
     s_carets = ColumnCaretState();
     s_swallowChar = false;
+    s_inScrollUpdate = false;
+    s_gutterScrollX = -1;
+    s_gutterScrollY = -1;
+    if (s_hGutter && IsWindow(s_hGutter))
+        DestroyWindow(s_hGutter);
+    s_hGutter = nullptr;
     if (g.hEdit && s_prevEditProc && IsWindow(g.hEdit))
     {
         SetWindowLongPtrW(g.hEdit, GWLP_WNDPROC, (LONG_PTR)s_prevEditProc);
     }
     s_prevEditProc = nullptr;
     DestroyBackBuffer();
+    DestroyGutterBackBuffer();
     DestroyAlphaSurface();
 }
 
@@ -1748,19 +1969,27 @@ void UpdateEditorGutter()
     int gutterWidth = digitsWidth + 16;
     if (gutterWidth < 28) gutterWidth = 28;
     int leftMargin = gutterWidth + 6;
-    if (gutterWidth == s_gutterWidth && leftMargin == s_appliedLeftMargin)
-        return;
+    bool changed = gutterWidth != s_gutterWidth || leftMargin != s_appliedLeftMargin;
     s_gutterWidth = gutterWidth;
     s_appliedLeftMargin = leftMargin;
-    SendMessageW(g.hEdit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN,
-                 MAKELONG(leftMargin, 6));
-    InvalidateRect(g.hEdit, nullptr, FALSE);
+    if (changed)
+    {
+        SendMessageW(g.hEdit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN,
+                     MAKELONG(leftMargin, 6));
+    }
+    UpdateGutterWindow();
+    if (changed)
+        InvalidateRect(g.hEdit, nullptr, FALSE);
+    if (s_hGutter && IsWindow(s_hGutter))
+        InvalidateRect(s_hGutter, nullptr, FALSE);
 }
 
 void RefreshEditorView()
 {
     if (g.hEdit)
         InvalidateRect(g.hEdit, nullptr, FALSE);
+    if (s_hGutter && IsWindow(s_hGutter))
+        InvalidateRect(s_hGutter, nullptr, FALSE);
 }
 
 void BlockSelectionClear()
