@@ -748,10 +748,57 @@ struct DecodedText
     bool bom = false;
 };
 
+static bool LooksLikeBinary(const std::vector<unsigned char>& data, int forcedMode)
+{
+    if (data.empty()) return false;
+
+    // UTF-16 text contains zero bytes, but it is still text.
+    if (data.size() >= 2 &&
+        ((data[0] == 0xFF && data[1] == 0xFE) ||
+         (data[0] == 0xFE && data[1] == 0xFF)))
+        return false;
+    if (forcedMode == ENC_UTF16LE || forcedMode == ENC_UTF16BE)
+        return false;
+
+    size_t sample = data.size() < 65536 ? data.size() : 65536;
+    size_t control = 0;
+    for (size_t i = 0; i < sample; ++i)
+    {
+        unsigned char b = data[i];
+        if (b == 0) return true;
+        if ((b < 0x20 && b != '\t' && b != '\n' && b != '\r' &&
+             b != '\v' && b != '\f' && b != 0x1B) || b == 0x7F)
+            ++control;
+    }
+    return control * 100 > sample * 5;
+}
+
 static DecodedText DecodeBuffer(const std::vector<unsigned char>& data, int forcedMode)
 {
     DecodedText d;
     size_t size = data.size();
+
+    if (LooksLikeBinary(data, forcedMode))
+    {
+        // RichEdit lays out mixed-script text (for example random CP1251 bytes
+        // in an executable) extremely slowly. Render binary data as ASCII:
+        // printable bytes are kept so embedded strings remain readable, every
+        // other byte becomes a dot. Line breaks and tabs are preserved.
+        d.text.resize(size);
+        for (size_t i = 0; i < size; ++i)
+        {
+            unsigned char b = data[i];
+            if (b == '\t' || b == '\n' || b == '\r')
+                d.text[i] = (wchar_t)b;
+            else if (b >= 0x20 && b <= 0x7E)
+                d.text[i] = (wchar_t)b;
+            else
+                d.text[i] = L'.';
+        }
+        d.encoding = (forcedMode == ENC_UTF8) ? ENC_UTF8 : ENC_ANSI;
+        d.bom = false;
+        return d;
+    }
 
     auto has = [&](size_t off, unsigned char a, unsigned char b) -> bool
     {
