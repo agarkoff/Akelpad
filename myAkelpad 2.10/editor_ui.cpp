@@ -103,6 +103,7 @@ void EditCopy()
 
 void EditPaste()
 {
+    if (BlockSelectionPaste()) return;
     BlockSelectionClear();
     SendMessageW(g.hEdit, WM_PASTE, 0, 0);
 }

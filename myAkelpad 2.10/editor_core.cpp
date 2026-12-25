@@ -322,9 +322,9 @@ void UpdateStatus()
     if (!g.hStatus || !g.hEdit) return;
     CHARRANGE cr = {};
     SendMessageW(g.hEdit, EM_EXGETSEL, 0, (LPARAM)&cr);
-    int line = (int)SendMessageW(g.hEdit, EM_EXLINEFROMCHAR, 0, cr.cpMin) + 1;
-    if (line < 1) line = 1;
-    int lineStart = (int)SendMessageW(g.hEdit, EM_LINEINDEX, line - 1, 0);
+    int lineIndex = GetCaretLineIndex();
+    int line = lineIndex + 1;
+    int lineStart = (int)SendMessageW(g.hEdit, EM_LINEINDEX, (WPARAM)lineIndex, 0);
     int col = cr.cpMin - lineStart + 1;
     if (col < 1) col = 1;
     wchar_t buf[64];
@@ -365,8 +365,7 @@ void OnEditorChanged()
 void OnEditorSelectionChanged()
 {
     if (g.inHighlight || g.suppressChange) return;
-    if (BlockSelectionActive())
-        BlockSelectionClear();
+    BlockSelectionClear();
     UpdateStatus();
     RefreshEditorView();
 }
@@ -404,8 +403,7 @@ static void CaptureCurrentRecentState()
             SendMessageW(g.hEdit, EM_EXGETSEL, 0, (LPARAM)&cr);
             long cp = cr.cpMin;
             if (cp < 0) cp = 0;
-            int line = (int)SendMessageW(g.hEdit, EM_EXLINEFROMCHAR, 0, (LPARAM)cp);
-            if (line < 0) line = 0;
+            int line = GetCaretLineIndex();
             long lineStart = (long)SendMessageW(g.hEdit, EM_LINEINDEX, (WPARAM)line, 0);
             if (lineStart < 0)
             {

@@ -24,6 +24,17 @@ struct BlockSelectionState
 };
 
 BlockSelectionState s_block;
+
+struct ColumnCaretState
+{
+    bool active = false;
+    int firstLine = 0;
+    int lastLine = 0;
+    int x = 0;
+};
+
+ColumnCaretState s_carets;
+bool s_swallowChar = false;
 WNDPROC s_prevEditProc = nullptr;
 
 int s_gutterWidth = 0;
@@ -176,16 +187,22 @@ bool GetLineInfo(int line, int& start, int& length)
     return true;
 }
 
-// RichEdit 2.0-compatible syntax accepted by Msftedit: wParam = character
-// index, lParam = 0, packed x/y coordinates in the return value.
+// RichEdit 3.0 pointer form: wParam = POINTL*, lParam = character index.
+// Unlike the legacy packed return value this keeps full 32-bit coordinates,
+// so lines below the 16-bit pixel limit are handled correctly.
 bool GetCharPosition(int charIndex, int& x, int& y)
 {
     if (charIndex < 0) return false;
-    LRESULT res = SendMessageW(g.hEdit, EM_POSFROMCHAR, (WPARAM)charIndex, 0);
-    x = (int)(short)LOWORD(res);
-    y = (int)(short)HIWORD(res);
+    POINTL pt = { 0, 0 };
+    SendMessageW(g.hEdit, EM_POSFROMCHAR,
+                 (WPARAM)reinterpret_cast<LONG_PTR>(&pt), (LPARAM)charIndex);
+    x = (int)pt.x;
+    y = (int)pt.y;
     return true;
 }
+
+HFONT GetEditFont();
+int GetFontLineHeight();
 
 int GetLineTop(int line)
 {
@@ -193,6 +210,32 @@ int GetLineTop(int line)
     if (!GetLineInfo(line, start, len)) return -1;
     int x = 0, y = 0;
     if (!GetCharPosition(start, x, y)) return -1;
+    // For the empty line after a trailing CRLF the line's start equals the
+    // text length, and RichEdit resolves EM_POSFROMCHAR to the caret at the
+    // end of the previous line. That gives both lines the same top, so their
+    // numbers are painted on top of each other. Derive the last line's top
+    // from the previous line(s) instead.
+    if (line > 0)
+    {
+        int prevStart = 0, prevLen = 0;
+        if (GetLineInfo(line - 1, prevStart, prevLen))
+        {
+            int prevX = 0, prevY = 0;
+            if (GetCharPosition(prevStart, prevX, prevY) && y <= prevY)
+            {
+                int spacing = GetFontLineHeight();
+                if (line > 1)
+                {
+                    int ppStart = 0, ppLen = 0;
+                    int ppX = 0, ppY = 0;
+                    if (GetLineInfo(line - 2, ppStart, ppLen) &&
+                        GetCharPosition(ppStart, ppX, ppY) && prevY > ppY)
+                        spacing = prevY - ppY;
+                }
+                y = prevY + spacing;
+            }
+        }
+    }
     return y;
 }
 
@@ -200,6 +243,25 @@ HFONT GetEditFont()
 {
     if (g.hFont) return g.hFont;
     return (HFONT)SendMessageW(g.hEdit, WM_GETFONT, 0, 0);
+}
+
+// Line height taken from the editor font metrics only (no RichEdit line
+// queries), safe to call from GetLineTop.
+int GetFontLineHeight()
+{
+    int height = 0;
+    HDC hdc = GetDC(g.hEdit);
+    if (hdc)
+    {
+        HFONT hFont = GetEditFont();
+        HGDIOBJ old = hFont ? SelectObject(hdc, hFont) : nullptr;
+        TEXTMETRICW tm = {};
+        if (GetTextMetricsW(hdc, &tm) && tm.tmHeight > 0)
+            height = (int)tm.tmHeight + (int)tm.tmExternalLeading;
+        if (old) SelectObject(hdc, old);
+        ReleaseDC(g.hEdit, hdc);
+    }
+    return height > 0 ? height : 16;
 }
 
 int GetSpaceWidth()
@@ -227,18 +289,7 @@ int GetSpaceWidth()
 
 int GetLineHeight()
 {
-    int height = 0;
-    HDC hdc = GetDC(g.hEdit);
-    if (hdc)
-    {
-        HFONT hFont = GetEditFont();
-        HGDIOBJ old = hFont ? SelectObject(hdc, hFont) : nullptr;
-        TEXTMETRICW tm = {};
-        if (GetTextMetricsW(hdc, &tm) && tm.tmHeight > 0)
-            height = (int)tm.tmHeight + (int)tm.tmExternalLeading;
-        if (old) SelectObject(hdc, old);
-        ReleaseDC(g.hEdit, hdc);
-    }
+    int height = GetFontLineHeight();
     int count = GetLineCountSafe();
     if (count > 1)
     {
@@ -288,10 +339,7 @@ int MeasureLineNumberWidth(int digits)
 
 int GetCurrentCaretLine()
 {
-    CHARRANGE cr = {};
-    SendMessageW(g.hEdit, EM_EXGETSEL, 0, (LPARAM)&cr);
-    LRESULT line = SendMessageW(g.hEdit, EM_EXLINEFROMCHAR, 0, (LPARAM)cr.cpMin);
-    return line >= 0 ? (int)line : 0;
+    return GetCaretLineIndex();
 }
 
 void PaintEditorDecorations(HDC hdc, int width, int height)
@@ -555,6 +603,45 @@ void PaintBlockOverlay(HDC hdc)
     FillRectAlpha(hdc, clipped, RGB(0, 120, 215), 64);
 }
 
+void PaintColumnCarets(HDC hdc)
+{
+    if (!s_carets.active || !hdc) return;
+    int count = GetLineCountSafe();
+    int firstLine = s_carets.firstLine < s_carets.lastLine ? s_carets.firstLine : s_carets.lastLine;
+    int lastLine = s_carets.firstLine > s_carets.lastLine ? s_carets.firstLine : s_carets.lastLine;
+    if (firstLine < 0) firstLine = 0;
+    if (lastLine >= count) lastLine = count - 1;
+    if (firstLine > lastLine) return;
+
+    RECT rc = {};
+    GetClientRect(g.hEdit, &rc);
+    int visibleFirst = LineFromY(rc.top);
+    int visibleLast = LineFromY(rc.bottom > rc.top ? rc.bottom - 1 : rc.top);
+    int drawFirst = firstLine > visibleFirst ? firstLine : visibleFirst;
+    int drawLast = lastLine < visibleLast ? lastLine : visibleLast;
+    if (drawFirst > drawLast) return;
+
+    int x = s_carets.x;
+    if (x < rc.left) x = rc.left;
+    if (x + 2 > rc.right) return;
+
+    HBRUSH brush = CreateSolidBrush(RGB(0, 120, 215));
+    if (!brush) return;
+    for (int line = drawFirst; line <= drawLast; ++line)
+    {
+        int top = GetLineTop(line);
+        if (top < 0) continue;
+        int bottom = (line + 1 < count) ? GetLineTop(line + 1) : top + GetLineHeight();
+        if (bottom <= top)
+            bottom = top + GetLineHeight();
+        RECT bar = { x, top, x + 2, bottom };
+        RECT clipped = {};
+        if (IntersectRect(&clipped, &bar, &rc))
+            FillRect(hdc, &clipped, brush);
+    }
+    DeleteObject(brush);
+}
+
 struct LineSelection
 {
     int absStart = 0;
@@ -624,6 +711,132 @@ LineSelection GetLineSelection(int line, int left, int right)
         if (spaces > 0) result.padSpaces = spaces;
     }
     return result;
+}
+
+int MeasureTextWidth(const std::wstring& text)
+{
+    if (text.empty()) return 0;
+    int width = 0;
+    HDC hdc = GetDC(g.hEdit);
+    if (hdc)
+    {
+        HFONT hFont = GetEditFont();
+        HGDIOBJ old = hFont ? SelectObject(hdc, hFont) : nullptr;
+        SIZE size = {};
+        if (GetTextExtentPoint32W(hdc, text.c_str(), (int)text.size(), &size) && size.cx > 0)
+            width = (int)size.cx;
+        if (old) SelectObject(hdc, old);
+        ReleaseDC(g.hEdit, hdc);
+    }
+    if (width <= 0)
+        width = (int)text.size() * GetSpaceWidth();
+    return width;
+}
+
+// Finds the character offset in a line where insertion at horizontal pixel x
+// should happen.  padSpaces receives the number of virtual spaces needed when
+// x is to the right of the end of the line.
+int GetInsertOffsetAtX(int line, int x, int& padSpaces)
+{
+    padSpaces = 0;
+    int start = 0, len = 0;
+    if (!GetLineInfo(line, start, len)) return 0;
+
+    auto XAt = [&](int offset) -> int
+    {
+        return CharOffsetFromLineStart(start, offset);
+    };
+    int spaceWidth = GetSpaceWidth();
+    int startX = XAt(0);
+    int endX = XAt(len);
+    if (len <= 0) endX = startX;
+
+    if (x <= startX) return 0;
+    if (x >= endX)
+    {
+        int delta = x - endX;
+        padSpaces = (delta + spaceWidth / 2) / spaceWidth;
+        if (padSpaces < 0) padSpaces = 0;
+        return len;
+    }
+
+    int lo = 0, hi = len;
+    while (lo < hi)
+    {
+        int mid = lo + (hi - lo) / 2;
+        if (XAt(mid) >= x) hi = mid;
+        else lo = mid + 1;
+    }
+    return lo;
+}
+
+struct ColumnEditInfo
+{
+    int deleteStart = 0;
+    int deleteEnd = 0;
+    int insertOffset = 0;
+    int padLeft = 0;
+};
+
+struct PendingLineEdit
+{
+    ColumnEditInfo info;
+    std::wstring text;
+};
+
+// Describes how one line is replaced inside the block rectangle [left, right).
+ColumnEditInfo GetColumnEditInfo(int line, int left, int right)
+{
+    ColumnEditInfo info;
+    int start = 0, len = 0;
+    if (!GetLineInfo(line, start, len))
+        return info;
+
+    auto XAt = [&](int offset) -> int
+    {
+        return CharOffsetFromLineStart(start, offset);
+    };
+    int spaceWidth = GetSpaceWidth();
+    int endX = XAt(len);
+    if (len <= 0) endX = XAt(0);
+
+    LineSelection sel = GetLineSelection(line, left, right);
+    if (sel.absEnd > sel.absStart)
+    {
+        info.deleteStart = sel.absStart;
+        info.deleteEnd = sel.absEnd;
+        info.insertOffset = sel.absStart - start;
+        info.padLeft = 0;
+        return info;
+    }
+
+    if (left >= endX)
+    {
+        info.deleteStart = start + len;
+        info.deleteEnd = start + len;
+        info.insertOffset = len;
+        int padPx = left - endX;
+        info.padLeft = (padPx + spaceWidth / 2) / spaceWidth;
+        if (info.padLeft < 0) info.padLeft = 0;
+        return info;
+    }
+
+    int pad = 0;
+    int offset = GetInsertOffsetAtX(line, left, pad);
+    info.deleteStart = start + offset;
+    info.deleteEnd = start + offset;
+    info.insertOffset = offset;
+    info.padLeft = pad;
+    return info;
+}
+
+std::wstring MakeColumnReplacement(const ColumnEditInfo& info, const std::wstring& text)
+{
+    std::wstring replacement;
+    if (info.padLeft > 0)
+        replacement.assign((size_t)info.padLeft, L' ');
+    replacement += text;
+    return replacement;
 }
 
 std::wstring GetLineSelectedText(const LineSelection& sel)
@@ -697,6 +910,53 @@ bool SetClipboardText(const std::wstring& text)
     return true;
 }
 
+bool GetClipboardText(std::wstring& text)
+{
+    text.clear();
+    if (!OpenClipboard(g.hMain))
+        return false;
+    HANDLE data = GetClipboardData(CF_UNICODETEXT);
+    if (!data)
+    {
+        CloseClipboard();
+        return false;
+    }
+    const wchar_t* src = (const wchar_t*)GlobalLock(data);
+    if (src)
+    {
+        text = src;
+        GlobalUnlock(data);
+    }
+    CloseClipboard();
+    return true;
+}
+
+std::vector<std::wstring> SplitClipboardLines(const std::wstring& text)
+{
+    std::vector<std::wstring> lines;
+    std::wstring cur;
+    for (size_t i = 0; i < text.size(); ++i)
+    {
+        wchar_t c = text[i];
+        if (c == L'\r' || c == L'\n')
+        {
+            if (c == L'\r' && i + 1 < text.size() && text[i + 1] == L'\n')
+                ++i;
+            lines.push_back(cur);
+            cur.clear();
+        }
+        else
+        {
+            cur.push_back(c);
+        }
+    }
+    lines.push_back(cur);
+    if (lines.size() > 1 && lines.back().empty() && !text.empty() &&
+        (text.back() == L'\r' || text.back() == L'\n'))
+        lines.pop_back();
+    return lines;
+}
+
 void CollapseSelectionAtCell(int line, int charOffset)
 {
     int start = 0, len = 0;
@@ -718,6 +978,369 @@ void ClearBlockInternal(bool repaint)
         InvalidateRect(g.hEdit, nullptr, FALSE);
 }
 
+void ClearColumnCaretsInternal(bool repaint)
+{
+    if (!s_carets.active) return;
+    s_carets = ColumnCaretState();
+    if (repaint && g.hEdit)
+        InvalidateRect(g.hEdit, nullptr, FALSE);
+}
+
+bool ApplyPendingEdits(const std::vector<PendingLineEdit>& edits)
+{
+    struct Op
+    {
+        int start;
+        int end;
+        std::wstring replacement;
+    };
+    std::vector<Op> ops;
+    ops.reserve(edits.size());
+    for (const PendingLineEdit& edit : edits)
+    {
+        std::wstring replacement = MakeColumnReplacement(edit.info, edit.text);
+        if (replacement.empty() && edit.info.deleteEnd <= edit.info.deleteStart)
+            continue;
+        Op op;
+        op.start = edit.info.deleteStart;
+        op.end = edit.info.deleteEnd;
+        if (op.end < op.start) op.end = op.start;
+        op.replacement = std::move(replacement);
+        ops.push_back(std::move(op));
+    }
+    if (ops.empty()) return false;
+
+    std::sort(ops.begin(), ops.end(), [](const Op& a, const Op& b)
+    {
+        if (a.start != b.start) return a.start < b.start;
+        return a.end < b.end;
+    });
+
+    int spanStart = ops.front().start;
+    int spanEnd = ops.back().end;
+    for (const Op& op : ops)
+    {
+        if (op.start < spanStart) spanStart = op.start;
+        if (op.end > spanEnd) spanEnd = op.end;
+    }
+
+    std::wstring original;
+    if (spanEnd > spanStart)
+    {
+        original.resize((size_t)(spanEnd - spanStart), L'\0');
+        TEXTRANGEW tr = {};
+        tr.chrg.cpMin = spanStart;
+        tr.chrg.cpMax = spanEnd;
+        tr.lpstrText = original.data();
+        LRESULT got = SendMessageW(g.hEdit, EM_GETTEXTRANGE, 0, (LPARAM)&tr);
+        if (got < 0) got = 0;
+        if ((size_t)got < original.size())
+            original.resize((size_t)got);
+        else if ((size_t)got > original.size())
+            original.resize((size_t)got);
+    }
+
+    std::wstring replacement;
+    replacement.reserve(original.size() + 64);
+    int cursor = spanStart;
+    for (const Op& op : ops)
+    {
+        if (op.start < cursor) continue;
+        if (op.start > cursor)
+        {
+            size_t from = (size_t)(cursor - spanStart);
+            size_t count = (size_t)(op.start - cursor);
+            if (from < original.size())
+            {
+                if (from + count > original.size())
+                    count = original.size() - from;
+                replacement.append(original, from, count);
+            }
+            cursor = op.start;
+        }
+        replacement += op.replacement;
+        if (op.end > cursor)
+            cursor = op.end;
+    }
+    if (cursor < spanEnd)
+    {
+        size_t from = (size_t)(cursor - spanStart);
+        if (from < original.size())
+            replacement.append(original, from, original.size() - from);
+    }
+
+    g.suppressChange = true;
+    SendMessageW(g.hEdit, WM_SETREDRAW, FALSE, 0);
+    CHARRANGE cr = { spanStart, spanEnd };
+    SendMessageW(g.hEdit, EM_EXSETSEL, 0, (LPARAM)&cr);
+    SendMessageW(g.hEdit, EM_REPLACESEL, TRUE, (LPARAM)replacement.c_str());
+    SendMessageW(g.hEdit, WM_SETREDRAW, TRUE, 0);
+    g.suppressChange = false;
+    return true;
+}
+
+int CharOffsetToClientX(int line, int offset)
+{
+    int start = 0, len = 0;
+    if (!GetLineInfo(line, start, len)) return 0;
+    if (offset < 0) offset = 0;
+    if (offset > len) offset = len;
+    int x = 0, y = 0;
+    GetCharPosition(start + offset, x, y);
+    return x;
+}
+
+void FinishedColumnEdit(bool changed)
+{
+    if (changed)
+    {
+        SetDocumentModified(true);
+        UpdateStatus();
+        ScheduleHighlight();
+    }
+    if (g.hEdit)
+        InvalidateRect(g.hEdit, nullptr, FALSE);
+}
+
+void ReplaceBlockWithText(const std::wstring& text)
+{
+    if (!s_block.active) return;
+    int firstLine = 0, lastLine = 0, left = 0, right = 0;
+    GetNormalizedRect(firstLine, lastLine, left, right);
+    int count = GetLineCountSafe();
+    if (firstLine < 0) firstLine = 0;
+    if (lastLine >= count) lastLine = count - 1;
+    if (firstLine > lastLine) return;
+
+    std::vector<PendingLineEdit> edits;
+    edits.reserve((size_t)(lastLine - firstLine + 1));
+    for (int line = firstLine; line <= lastLine; ++line)
+    {
+        PendingLineEdit edit;
+        edit.info = GetColumnEditInfo(line, left, right);
+        edit.text = text;
+        edits.push_back(edit);
+    }
+
+    s_block.active = false;
+    s_block.dragging = false;
+    if (GetCapture() == g.hEdit)
+        ReleaseCapture();
+    ClearColumnCaretsInternal(false);
+
+    bool changed = ApplyPendingEdits(edits);
+    if (changed && !edits.empty())
+    {
+        int newOffset = edits.front().info.insertOffset + edits.front().info.padLeft +
+                        (int)text.size();
+        int newX = CharOffsetToClientX(firstLine, newOffset);
+        s_carets.active = true;
+        s_carets.firstLine = firstLine;
+        s_carets.lastLine = lastLine;
+        s_carets.x = newX;
+    }
+    FinishedColumnEdit(changed);
+}
+
+void ColumnInsertText(const std::wstring& text)
+{
+    if (!s_carets.active || text.empty()) return;
+    int count = GetLineCountSafe();
+    int firstLine = s_carets.firstLine < s_carets.lastLine ? s_carets.firstLine : s_carets.lastLine;
+    int lastLine = s_carets.firstLine > s_carets.lastLine ? s_carets.firstLine : s_carets.lastLine;
+    if (firstLine < 0) firstLine = 0;
+    if (lastLine >= count) lastLine = count - 1;
+    if (firstLine > lastLine) return;
+
+    std::vector<PendingLineEdit> edits;
+    edits.reserve((size_t)(lastLine - firstLine + 1));
+    for (int line = firstLine; line <= lastLine; ++line)
+    {
+        int start = 0, len = 0;
+        if (!GetLineInfo(line, start, len)) continue;
+        PendingLineEdit edit;
+        int pad = 0;
+        int offset = GetInsertOffsetAtX(line, s_carets.x, pad);
+        edit.info.deleteStart = start + offset;
+        edit.info.deleteEnd = start + offset;
+        edit.info.insertOffset = offset;
+        edit.info.padLeft = pad;
+        edit.text = text;
+        edits.push_back(edit);
+    }
+
+    bool changed = ApplyPendingEdits(edits);
+    if (changed && !edits.empty())
+    {
+        int newOffset = edits.front().info.insertOffset + edits.front().info.padLeft +
+                        (int)text.size();
+        s_carets.x = CharOffsetToClientX(firstLine, newOffset);
+    }
+    FinishedColumnEdit(changed);
+}
+
+void ColumnBackspaceText()
+{
+    if (!s_carets.active) return;
+    int count = GetLineCountSafe();
+    int firstLine = s_carets.firstLine < s_carets.lastLine ? s_carets.firstLine : s_carets.lastLine;
+    int lastLine = s_carets.firstLine > s_carets.lastLine ? s_carets.firstLine : s_carets.lastLine;
+    if (firstLine < 0) firstLine = 0;
+    if (lastLine >= count) lastLine = count - 1;
+    if (firstLine > lastLine) return;
+
+    std::vector<PendingLineEdit> edits;
+    bool gotNewX = false;
+    int newX = s_carets.x;
+    for (int line = firstLine; line <= lastLine; ++line)
+    {
+        int start = 0, len = 0;
+        if (!GetLineInfo(line, start, len)) continue;
+        int pad = 0;
+        int offset = GetInsertOffsetAtX(line, s_carets.x, pad);
+        if (pad > 0) continue; // caret is beyond the end of this line
+        if (offset > 0)
+        {
+            int abs = start + offset - 1;
+            PendingLineEdit edit;
+            edit.info.deleteStart = abs;
+            edit.info.deleteEnd = abs + 1;
+            edits.push_back(edit);
+            if (!gotNewX)
+            {
+                int cx = 0, cy = 0;
+                GetCharPosition(abs, cx, cy);
+                newX = cx;
+                gotNewX = true;
+            }
+        }
+        else if (!gotNewX)
+        {
+            int cx = 0, cy = 0;
+            GetCharPosition(start, cx, cy);
+            newX = cx;
+            gotNewX = true;
+        }
+    }
+
+    bool changed = ApplyPendingEdits(edits);
+    if (changed)
+        s_carets.x = newX;
+    FinishedColumnEdit(changed);
+}
+
+void ColumnDeleteText()
+{
+    if (!s_carets.active) return;
+    int count = GetLineCountSafe();
+    int firstLine = s_carets.firstLine < s_carets.lastLine ? s_carets.firstLine : s_carets.lastLine;
+    int lastLine = s_carets.firstLine > s_carets.lastLine ? s_carets.firstLine : s_carets.lastLine;
+    if (firstLine < 0) firstLine = 0;
+    if (lastLine >= count) lastLine = count - 1;
+    if (firstLine > lastLine) return;
+
+    std::vector<PendingLineEdit> edits;
+    for (int line = firstLine; line <= lastLine; ++line)
+    {
+        int start = 0, len = 0;
+        if (!GetLineInfo(line, start, len)) continue;
+        int pad = 0;
+        int offset = GetInsertOffsetAtX(line, s_carets.x, pad);
+        if (pad > 0) continue;
+        if (offset < len)
+        {
+            PendingLineEdit edit;
+            edit.info.deleteStart = start + offset;
+            edit.info.deleteEnd = start + offset + 1;
+            edits.push_back(edit);
+        }
+    }
+
+    bool changed = ApplyPendingEdits(edits);
+    FinishedColumnEdit(changed);
+}
+
+bool HandleColumnShortcut(HWND hwnd, WPARAM key)
+{
+    bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+    bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+    bool alt = (GetKeyState(VK_LMENU) & 0x8000) != 0;
+    if (!ctrl || !shift || !alt) return false;
+    if (key != VK_UP && key != VK_DOWN) return false;
+
+    int delta = (key == VK_DOWN) ? 1 : -1;
+    int count = GetLineCountSafe();
+
+    if (s_block.active)
+    {
+        int newLine = s_block.curLine + delta;
+        if (newLine < 0) newLine = 0;
+        if (newLine >= count) newLine = count - 1;
+        if (newLine == s_block.curLine) return true;
+
+        int firstLine = 0, lastLine = 0, left = 0, right = 0;
+        GetNormalizedRect(firstLine, lastLine, left, right);
+        int cellLeft = 0, cellRight = 0, charOffset = 0;
+        GetCellAtX(newLine, left, cellLeft, cellRight, charOffset);
+        int lastLeft = 0, lastRight = 0, lastOffset = 0;
+        int rightProbe = right > left ? right - 1 : left;
+        GetCellAtX(newLine, rightProbe, lastLeft, lastRight, lastOffset);
+        s_block.curLine = newLine;
+        s_block.curLeft = cellLeft;
+        s_block.curRight = lastRight;
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return true;
+    }
+
+    if (s_carets.active)
+    {
+        if (delta > 0)
+        {
+            if (s_carets.lastLine + 1 < count)
+                s_carets.lastLine++;
+        }
+        else
+        {
+            if (s_carets.firstLine - 1 >= 0)
+                s_carets.firstLine--;
+        }
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return true;
+    }
+
+    CHARRANGE cr = {};
+    SendMessageW(g.hEdit, EM_EXGETSEL, 0, (LPARAM)&cr);
+    int line = (int)SendMessageW(g.hEdit, EM_EXLINEFROMCHAR, 0, cr.cpMin);
+    if (line < 0) line = 0;
+    if (line >= count) line = count - 1;
+    int target = line + delta;
+    if (target < 0) target = 0;
+    if (target >= count) target = count - 1;
+    if (target == line) return true;
+
+    int start = 0, len = 0;
+    if (!GetLineInfo(line, start, len)) return true;
+    int offset = cr.cpMin - start;
+    if (offset < 0) offset = 0;
+    if (offset > len) offset = len;
+    int x = CharOffsetToClientX(line, offset);
+
+    // Collapse the normal selection before activating column carets so the
+    // resulting EN_SELCHANGE notification does not clear the new state.
+    g.suppressChange = true;
+    CHARRANGE collapsed = { cr.cpMin, cr.cpMin };
+    SendMessageW(g.hEdit, EM_EXSETSEL, 0, (LPARAM)&collapsed);
+    g.suppressChange = false;
+
+    ClearColumnCaretsInternal(false);
+    s_carets.active = true;
+    s_carets.firstLine = line < target ? line : target;
+    s_carets.lastLine = line > target ? line : target;
+    s_carets.x = x;
+    InvalidateRect(hwnd, nullptr, FALSE);
+    return true;
+}
+
 void DeleteBlockTextInternal()
 {
     if (!s_block.active) return;
@@ -727,40 +1350,45 @@ void DeleteBlockTextInternal()
     if (firstLine < 0) firstLine = 0;
     if (lastLine >= count) lastLine = count - 1;
 
-    std::vector<std::pair<int, int>> ranges;
+    std::vector<PendingLineEdit> edits;
     for (int line = firstLine; line <= lastLine; ++line)
     {
         LineSelection sel = GetLineSelection(line, left, right);
         if (sel.absEnd > sel.absStart)
-            ranges.push_back(std::make_pair(sel.absStart, sel.absEnd));
+        {
+            PendingLineEdit edit;
+            edit.info.deleteStart = sel.absStart;
+            edit.info.deleteEnd = sel.absEnd;
+            edits.push_back(edit);
+        }
     }
+    if (edits.empty())
+        return;
 
     s_block.active = false;
     s_block.dragging = false;
     if (GetCapture() == g.hEdit)
         ReleaseCapture();
+    ClearColumnCaretsInternal(false);
 
-    if (!ranges.empty())
+    bool changed = ApplyPendingEdits(edits);
+    if (changed)
     {
-        g.suppressChange = true;
-        for (auto it = ranges.rbegin(); it != ranges.rend(); ++it)
-        {
-            CHARRANGE cr = { it->first, it->second };
-            SendMessageW(g.hEdit, EM_EXSETSEL, 0, (LPARAM)&cr);
-            SendMessageW(g.hEdit, EM_REPLACESEL, TRUE, (LPARAM)L"");
-        }
-        g.suppressChange = false;
-        SetDocumentModified(true);
-        UpdateStatus();
-        ScheduleHighlight();
+        // Keep the vertical cursor column after deleting a rectangular
+        // selection, so repeated Delete/typing continues across the lines.
+        s_carets.active = true;
+        s_carets.firstLine = firstLine;
+        s_carets.lastLine = lastLine;
+        s_carets.x = left;
     }
-    InvalidateRect(g.hEdit, nullptr, FALSE);
+    FinishedColumnEdit(changed);
 }
 
 void StartBlockDrag(HWND hwnd, int x, int y)
 {
     if (s_block.active || s_block.dragging)
         ClearBlockInternal(false);
+    ClearColumnCaretsInternal(false);
 
     int line = LineFromClientY(y);
     int cellLeft = x, cellRight = x + GetSpaceWidth(), charOffset = 0;
@@ -816,6 +1444,8 @@ LRESULT CALLBACK BlockEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
             }
             if (s_block.active || s_block.dragging)
                 ClearBlockInternal(true);
+            if (s_carets.active)
+                ClearColumnCaretsInternal(true);
             break;
         }
         case WM_MOUSEMOVE:
@@ -853,32 +1483,101 @@ LRESULT CALLBACK BlockEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
             }
             break;
         }
+        case WM_SYSKEYDOWN:
         case WM_KEYDOWN:
         {
+            if (HandleColumnShortcut(hwnd, wParam))
+            {
+                s_block.suppressAltUp = true;
+                return 0;
+            }
+            if (msg == WM_SYSKEYDOWN)
+                break;
+            if (!s_block.active && !s_carets.active)
+                break;
+
+            bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+            bool alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
+            bool modifierOnly =
+                wParam == VK_SHIFT || wParam == VK_LSHIFT || wParam == VK_RSHIFT ||
+                wParam == VK_CONTROL || wParam == VK_LCONTROL || wParam == VK_RCONTROL ||
+                wParam == VK_MENU || wParam == VK_LMENU || wParam == VK_RMENU ||
+                wParam == VK_LWIN || wParam == VK_RWIN ||
+                wParam == VK_CAPITAL || wParam == VK_NUMLOCK || wParam == VK_SCROLL;
+            if (modifierOnly)
+                break;
+
+            bool clearKey =
+                wParam == VK_LEFT || wParam == VK_RIGHT || wParam == VK_UP || wParam == VK_DOWN ||
+                wParam == VK_HOME || wParam == VK_END || wParam == VK_PRIOR || wParam == VK_NEXT ||
+                wParam == VK_INSERT || wParam == VK_ESCAPE || wParam == VK_TAB || wParam == VK_RETURN ||
+                (wParam >= VK_F1 && wParam <= VK_F24);
+
             if (s_block.active)
             {
-                bool modifierOnly =
-                    wParam == VK_SHIFT || wParam == VK_LSHIFT || wParam == VK_RSHIFT ||
-                    wParam == VK_CONTROL || wParam == VK_LCONTROL || wParam == VK_RCONTROL ||
-                    wParam == VK_MENU || wParam == VK_LMENU || wParam == VK_RMENU ||
-                    wParam == VK_LWIN || wParam == VK_RWIN ||
-                    wParam == VK_CAPITAL || wParam == VK_NUMLOCK || wParam == VK_SCROLL;
-                if (!modifierOnly)
+                if (wParam == VK_DELETE)
                 {
-                    if (wParam == VK_DELETE || wParam == VK_BACK)
-                    {
-                        DeleteBlockTextInternal();
-                        return 0;
-                    }
-                    ClearBlockInternal(true);
+                    DeleteBlockTextInternal();
+                    return 0;
                 }
+                if (wParam == VK_BACK)
+                {
+                    DeleteBlockTextInternal();
+                    s_swallowChar = true;
+                    return 0;
+                }
+                if (!ctrl && !alt && !clearKey)
+                    break; // printable character: handled in WM_CHAR
+                ClearBlockInternal(true);
+                break;
+            }
+
+            if (s_carets.active)
+            {
+                if (wParam == VK_DELETE)
+                {
+                    ColumnDeleteText();
+                    return 0;
+                }
+                if (wParam == VK_BACK)
+                {
+                    ColumnBackspaceText();
+                    s_swallowChar = true;
+                    return 0;
+                }
+                if (!ctrl && !alt && !clearKey)
+                    break; // printable character: handled in WM_CHAR
+                ClearColumnCaretsInternal(true);
+                break;
             }
             break;
         }
         case WM_CHAR:
         {
-            if (s_block.active || s_block.dragging)
-                ClearBlockInternal(true);
+            if (s_swallowChar)
+            {
+                s_swallowChar = false;
+                return 0;
+            }
+            if (wParam < 0x20 || wParam == 0x7F)
+            {
+                if (s_block.active)
+                    ClearBlockInternal(true);
+                if (s_carets.active)
+                    ClearColumnCaretsInternal(true);
+                break;
+            }
+            wchar_t ch = (wchar_t)wParam;
+            if (s_block.active)
+            {
+                ReplaceBlockWithText(std::wstring(1, ch));
+                return 0;
+            }
+            if (s_carets.active)
+            {
+                ColumnInsertText(std::wstring(1, ch));
+                return 0;
+            }
             break;
         }
         case WM_SYSKEYUP:
@@ -935,6 +1634,8 @@ LRESULT CALLBACK BlockEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                 PaintEditorDecorations(mem, width, height);
                 if (s_block.active)
                     PaintBlockOverlay(mem);
+                if (s_carets.active)
+                    PaintColumnCarets(mem);
                 BitBlt(hdc, 0, 0, width, height, mem, 0, 0, SRCCOPY);
             }
             else
@@ -947,6 +1648,8 @@ LRESULT CALLBACK BlockEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                 PaintEditorDecorations(hdc, width, height);
                 if (s_block.active)
                     PaintBlockOverlay(hdc);
+                if (s_carets.active)
+                    PaintColumnCarets(hdc);
             }
             if (bg) DeleteObject(bg);
             EndPaint(hwnd, &ps);
@@ -978,10 +1681,35 @@ LRESULT CALLBACK BlockEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
 
 } // namespace
 
+// Zero-based index of the line containing the caret. RichEdit maps the
+// position at the end of text (right after a trailing line break) to the
+// previous line, while drawing the caret on the empty last line; advance to
+// the line that actually starts at that offset.
+int GetCaretLineIndex()
+{
+    if (!g.hEdit) return 0;
+    CHARRANGE cr = {};
+    SendMessageW(g.hEdit, EM_EXGETSEL, 0, (LPARAM)&cr);
+    long cpMin = cr.cpMin < 0 ? 0 : cr.cpMin;
+    LRESULT line = SendMessageW(g.hEdit, EM_EXLINEFROMCHAR, 0, (LPARAM)cpMin);
+    if (line < 0) line = 0;
+    int count = GetLineCountSafe();
+    while ((int)line + 1 < count)
+    {
+        LRESULT next = SendMessageW(g.hEdit, EM_LINEINDEX, (WPARAM)((int)line + 1), 0);
+        if (next < 0 || (long)next > cpMin) break;
+        ++line;
+    }
+    if (line >= count) line = count - 1;
+    return (int)line;
+}
+
 void InitBlockSelection()
 {
     if (!g.hEdit || s_prevEditProc) return;
     s_block = BlockSelectionState();
+    s_carets = ColumnCaretState();
+    s_swallowChar = false;
     LONG_PTR prev = SetWindowLongPtrW(g.hEdit, GWLP_WNDPROC, (LONG_PTR)BlockEditProc);
     s_prevEditProc = (WNDPROC)prev;
 }
@@ -989,6 +1717,8 @@ void InitBlockSelection()
 void ShutdownBlockSelection()
 {
     s_block = BlockSelectionState();
+    s_carets = ColumnCaretState();
+    s_swallowChar = false;
     if (g.hEdit && s_prevEditProc && IsWindow(g.hEdit))
     {
         SetWindowLongPtrW(g.hEdit, GWLP_WNDPROC, (LONG_PTR)s_prevEditProc);
@@ -1005,7 +1735,7 @@ bool BlockSelectionActive()
 
 void BlockSelectionRefresh()
 {
-    if (g.hEdit && s_block.active)
+    if (g.hEdit && (s_block.active || s_carets.active))
         InvalidateRect(g.hEdit, nullptr, FALSE);
 }
 
@@ -1036,6 +1766,7 @@ void RefreshEditorView()
 void BlockSelectionClear()
 {
     ClearBlockInternal(true);
+    ClearColumnCaretsInternal(true);
 }
 
 bool BlockSelectionCopy()
@@ -1055,9 +1786,149 @@ bool BlockSelectionCut()
     return true;
 }
 
+bool BlockSelectionPaste()
+{
+    if (!s_block.active && !s_carets.active) return false;
+    std::wstring clipboard;
+    if (!GetClipboardText(clipboard)) return false;
+    if (clipboard.empty()) return false;
+    std::vector<std::wstring> clipLines = SplitClipboardLines(clipboard);
+    if (clipLines.empty()) return false;
+    bool singleLine = (clipLines.size() == 1);
+    int count = GetLineCountSafe();
+
+    if (s_block.active)
+    {
+        int firstLine = 0, lastLine = 0, left = 0, right = 0;
+        GetNormalizedRect(firstLine, lastLine, left, right);
+        if (firstLine < 0) firstLine = 0;
+        if (lastLine >= count) lastLine = count - 1;
+        if (firstLine > lastLine) return true;
+
+        std::vector<PendingLineEdit> edits;
+        if (singleLine)
+        {
+            for (int line = firstLine; line <= lastLine; ++line)
+            {
+                PendingLineEdit edit;
+                edit.info = GetColumnEditInfo(line, left, right);
+                edit.text = clipLines[0];
+                edits.push_back(edit);
+            }
+        }
+        else
+        {
+            int selCount = lastLine - firstLine + 1;
+            int n = selCount < (int)clipLines.size() ? selCount : (int)clipLines.size();
+            for (int i = 0; i < n; ++i)
+            {
+                int line = firstLine + i;
+                PendingLineEdit edit;
+                edit.info = GetColumnEditInfo(line, left, right);
+                edit.text = clipLines[(size_t)i];
+                edits.push_back(edit);
+            }
+        }
+        if (edits.empty()) return true;
+
+        s_block.active = false;
+        s_block.dragging = false;
+        if (GetCapture() == g.hEdit)
+            ReleaseCapture();
+        ClearColumnCaretsInternal(false);
+
+        bool changed = ApplyPendingEdits(edits);
+        if (singleLine && changed)
+        {
+            int newOffset = edits.front().info.insertOffset + edits.front().info.padLeft +
+                            (int)clipLines[0].size();
+            s_carets.active = true;
+            s_carets.firstLine = firstLine;
+            s_carets.lastLine = lastLine;
+            s_carets.x = CharOffsetToClientX(firstLine, newOffset);
+        }
+        else if (changed)
+        {
+            const PendingLineEdit& lastEdit = edits.back();
+            int line = firstLine + (int)edits.size() - 1;
+            int offset = lastEdit.info.insertOffset + lastEdit.info.padLeft +
+                         (int)lastEdit.text.size();
+            g.suppressChange = true;
+            CollapseSelectionAtCell(line, offset);
+            g.suppressChange = false;
+        }
+        FinishedColumnEdit(changed);
+        return true;
+    }
+
+    if (s_carets.active)
+    {
+        int firstLine = s_carets.firstLine < s_carets.lastLine ? s_carets.firstLine : s_carets.lastLine;
+        int lastLine = s_carets.firstLine > s_carets.lastLine ? s_carets.firstLine : s_carets.lastLine;
+        if (firstLine < 0) firstLine = 0;
+        if (lastLine >= count) lastLine = count - 1;
+        if (firstLine > lastLine) return true;
+
+        std::vector<PendingLineEdit> edits;
+        int selCount = lastLine - firstLine + 1;
+        int n = singleLine ? selCount :
+                (selCount < (int)clipLines.size() ? selCount : (int)clipLines.size());
+        for (int i = 0; i < n; ++i)
+        {
+            int line = firstLine + i;
+            int start = 0, len = 0;
+            if (!GetLineInfo(line, start, len)) continue;
+            PendingLineEdit edit;
+            int pad = 0;
+            int offset = GetInsertOffsetAtX(line, s_carets.x, pad);
+            edit.info.deleteStart = start + offset;
+            edit.info.deleteEnd = start + offset;
+            edit.info.insertOffset = offset;
+            edit.info.padLeft = pad;
+            edit.text = singleLine ? clipLines[0] : clipLines[(size_t)i];
+            edits.push_back(edit);
+        }
+        if (edits.empty()) return true;
+
+        if (!singleLine)
+            ClearColumnCaretsInternal(false);
+        bool changed = ApplyPendingEdits(edits);
+        if (singleLine)
+        {
+            if (changed && !edits.empty())
+            {
+                int newOffset = edits.front().info.insertOffset + edits.front().info.padLeft +
+                                (int)clipLines[0].size();
+                s_carets.x = CharOffsetToClientX(firstLine, newOffset);
+            }
+        }
+        else if (changed)
+        {
+            const PendingLineEdit& lastEdit = edits.back();
+            int line = firstLine + (int)edits.size() - 1;
+            int offset = lastEdit.info.insertOffset + lastEdit.info.padLeft +
+                         (int)lastEdit.text.size();
+            g.suppressChange = true;
+            CollapseSelectionAtCell(line, offset);
+            g.suppressChange = false;
+        }
+        FinishedColumnEdit(changed);
+        return true;
+    }
+    return false;
+}
+
 bool BlockSelectionDelete()
 {
-    if (!s_block.active) return false;
-    DeleteBlockTextInternal();
-    return true;
+    if (s_block.active)
+    {
+        DeleteBlockTextInternal();
+        return true;
+    }
+    if (s_carets.active)
+    {
+        ColumnDeleteText();
+        return true;
+    }
+    return false;
 }

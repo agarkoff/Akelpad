@@ -113,9 +113,11 @@ bool BlockSelectionActive();
 void BlockSelectionRefresh();
 void UpdateEditorGutter();
 void RefreshEditorView();
+int GetCaretLineIndex();
 void BlockSelectionClear();
 bool BlockSelectionCopy();
 bool BlockSelectionCut();
+bool BlockSelectionPaste();
 bool BlockSelectionDelete();
 
 std::wstring GetEditorPlainText(bool forSave);
