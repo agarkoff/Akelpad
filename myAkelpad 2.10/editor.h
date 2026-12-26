@@ -64,6 +64,10 @@ struct AppState
     bool keepSpace = false;
     bool insertMode = true;
     bool openInNewWindow = true;
+    int monitor = 0; // 0 = auto (prefer second monitor), otherwise 1-based monitor number
+    RECT windowRect = {};
+    bool hasWindowRect = false;
+    bool windowMaximized = false;
 
     LOGFONTW logFont = {};
     int tabSize = 4;

@@ -463,6 +463,10 @@ void LoadSettings()
     g.wrap = false;
     g.keepSpace = false;
     g.openInNewWindow = true;
+    g.monitor = 0;
+    g.windowRect = {};
+    g.hasWindowRect = false;
+    g.windowMaximized = false;
     g.tabSize = 4;
     wcsncpy_s(g.delimiters, L" ;", _TRUNCATE);
     g.recent.clear();
@@ -476,11 +480,27 @@ void LoadSettings()
     g.wrap = ReadRegDword(key, L"Wrap", g.wrap ? 1 : 0) != 0;
     g.keepSpace = ReadRegDword(key, L"KeepSpace", g.keepSpace ? 1 : 0) != 0;
     g.openInNewWindow = ReadRegDword(key, L"OpenInNewWindow", g.openInNewWindow ? 1 : 0) != 0;
+    g.monitor = (int)ReadRegDword(key, L"Monitor", (DWORD)g.monitor);
+    if (g.monitor < 0 || g.monitor > 32) g.monitor = 0;
+    g.windowMaximized = ReadRegDword(key, L"WindowMaximized", 0) != 0;
+    g.hasWindowRect = false;
+    DWORD type = 0, size = 0;
+    size = 0;
+    if (RegQueryValueExW(key, L"WindowRect", nullptr, &type, nullptr, &size) == ERROR_SUCCESS &&
+        type == REG_BINARY && size == sizeof(RECT))
+    {
+        RECT rect = {};
+        if (RegQueryValueExW(key, L"WindowRect", nullptr, &type, (LPBYTE)&rect, &size) == ERROR_SUCCESS &&
+            size == sizeof(RECT))
+        {
+            g.windowRect = rect;
+            g.hasWindowRect = true;
+        }
+    }
     g.tabSize = (int)ReadRegDword(key, L"TabSize", (DWORD)g.tabSize);
     if (g.tabSize < 1) g.tabSize = 1;
     if (g.tabSize > 64) g.tabSize = 64;
 
-    DWORD type = 0, size = 0;
     if (RegQueryValueExW(key, L"Font", nullptr, &type, nullptr, &size) == ERROR_SUCCESS &&
         type == REG_BINARY && size == sizeof(LOGFONTW))
     {
@@ -545,6 +565,29 @@ void LoadSettings()
 void SaveSettings()
 {
     CaptureCurrentRecentState();
+    if (g.hMain && IsWindow(g.hMain))
+    {
+        g.windowMaximized = IsZoomed(g.hMain) != FALSE;
+        RECT rect = {};
+        if (IsIconic(g.hMain) || g.windowMaximized)
+        {
+            WINDOWPLACEMENT wp = {};
+            wp.length = sizeof(wp);
+            if (GetWindowPlacement(g.hMain, &wp))
+                rect = wp.rcNormalPosition;
+            else
+                GetWindowRect(g.hMain, &rect);
+        }
+        else
+        {
+            GetWindowRect(g.hMain, &rect);
+        }
+        if (rect.right > rect.left && rect.bottom > rect.top)
+        {
+            g.windowRect = rect;
+            g.hasWindowRect = true;
+        }
+    }
     HKEY key = nullptr;
     if (RegCreateKeyExW(HKEY_CURRENT_USER, SETTINGS_KEY, 0, nullptr, REG_OPTION_NON_VOLATILE,
                         KEY_WRITE, nullptr, &key, nullptr) != ERROR_SUCCESS)
@@ -560,6 +603,17 @@ void SaveSettings()
     setDword(L"Wrap", g.wrap ? 1 : 0);
     setDword(L"KeepSpace", g.keepSpace ? 1 : 0);
     setDword(L"OpenInNewWindow", g.openInNewWindow ? 1 : 0);
+    setDword(L"Monitor", (DWORD)g.monitor);
+    setDword(L"WindowMaximized", g.windowMaximized ? 1 : 0);
+    if (g.hasWindowRect)
+    {
+        RegSetValueExW(key, L"WindowRect", 0, REG_BINARY,
+                       (const BYTE*)&g.windowRect, sizeof(g.windowRect));
+    }
+    else
+    {
+        RegDeleteValueW(key, L"WindowRect");
+    }
     setDword(L"TabSize", (DWORD)g.tabSize);
     RegSetValueExW(key, L"Font", 0, REG_BINARY, (const BYTE*)&g.logFont, sizeof(g.logFont));
     RegSetValueExW(key, L"Delimiters", 0, REG_SZ, (const BYTE*)g.delimiters,

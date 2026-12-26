@@ -16,11 +16,16 @@ struct BlockSelectionState
     bool suppressAltUp = false;
 
     int anchorLine = 0;
-    int anchorLeft = 0;
-    int anchorRight = 0;
+    int anchorX = 0;
+    int anchorY = 0;
+    int anchorSnapX = 0;
     int curLine = 0;
-    int curLeft = 0;
-    int curRight = 0;
+    int curX = 0;
+    int curY = 0;
+    int curSnapX = 0;
+    int dragMode = 0; // 0 = undecided, 1 = vertical carets, 2 = rectangle
+    int previewX = 0;
+    bool verticalPreview = false;
 };
 
 BlockSelectionState s_block;
@@ -635,9 +640,8 @@ void GetNormalizedRect(int& firstLine, int& lastLine, int& left, int& right)
 {
     firstLine = s_block.anchorLine < s_block.curLine ? s_block.anchorLine : s_block.curLine;
     lastLine = s_block.anchorLine > s_block.curLine ? s_block.anchorLine : s_block.curLine;
-    left = s_block.anchorLeft < s_block.curLeft ? s_block.anchorLeft : s_block.curLeft;
-    int ar = s_block.anchorRight > s_block.curRight ? s_block.anchorRight : s_block.curRight;
-    right = ar;
+    left = s_block.anchorSnapX < s_block.curSnapX ? s_block.anchorSnapX : s_block.curSnapX;
+    right = s_block.anchorSnapX > s_block.curSnapX ? s_block.anchorSnapX : s_block.curSnapX;
 }
 
 void FillRectAlpha(HDC hdc, const RECT& r, COLORREF color, BYTE alpha)
@@ -698,12 +702,16 @@ void PaintBlockOverlay(HDC hdc)
     FillRectAlpha(hdc, clipped, RGB(0, 120, 215), 64);
 }
 
-void PaintColumnCarets(HDC hdc)
+void PaintCaretColumn(HDC hdc, int firstLine, int lastLine, int x)
 {
-    if (!s_carets.active || !hdc) return;
+    if (!hdc) return;
     int count = GetLineCountSafe();
-    int firstLine = s_carets.firstLine < s_carets.lastLine ? s_carets.firstLine : s_carets.lastLine;
-    int lastLine = s_carets.firstLine > s_carets.lastLine ? s_carets.firstLine : s_carets.lastLine;
+    if (firstLine > lastLine)
+    {
+        int tmp = firstLine;
+        firstLine = lastLine;
+        lastLine = tmp;
+    }
     if (firstLine < 0) firstLine = 0;
     if (lastLine >= count) lastLine = count - 1;
     if (firstLine > lastLine) return;
@@ -716,7 +724,6 @@ void PaintColumnCarets(HDC hdc)
     int drawLast = lastLine < visibleLast ? lastLine : visibleLast;
     if (drawFirst > drawLast) return;
 
-    int x = s_carets.x;
     if (x < rc.left) x = rc.left;
     if (x + 2 > rc.right) return;
 
@@ -735,6 +742,34 @@ void PaintColumnCarets(HDC hdc)
             FillRect(hdc, &clipped, brush);
     }
     DeleteObject(brush);
+}
+
+void SnapXAtLine(int line, int x, int& boundaryX, int& charOffset)
+{
+    int cellLeft = x, cellRight = x + GetSpaceWidth(), cellOffset = 0;
+    GetCellAtX(line, x, cellLeft, cellRight, cellOffset);
+    if (x - cellLeft > cellRight - x)
+    {
+        boundaryX = cellRight;
+        charOffset = cellOffset + 1;
+    }
+    else
+    {
+        boundaryX = cellLeft;
+        charOffset = cellOffset;
+    }
+}
+
+void PaintColumnCarets(HDC hdc)
+{
+    if (!s_carets.active || !hdc) return;
+    PaintCaretColumn(hdc, s_carets.firstLine, s_carets.lastLine, s_carets.x);
+}
+
+void PaintVerticalDragPreview(HDC hdc)
+{
+    if (!s_block.active || !s_block.verticalPreview || !hdc) return;
+    PaintCaretColumn(hdc, s_block.anchorLine, s_block.curLine, s_block.previewX);
 }
 
 struct LineSelection
@@ -1067,6 +1102,8 @@ void ClearBlockInternal(bool repaint)
     if (!s_block.active && !s_block.dragging) return;
     s_block.active = false;
     s_block.dragging = false;
+    s_block.dragMode = 0;
+    s_block.verticalPreview = false;
     if (g.hEdit && GetCapture() == g.hEdit)
         ReleaseCapture();
     if (repaint && g.hEdit)
@@ -1375,14 +1412,12 @@ bool HandleColumnShortcut(HWND hwnd, WPARAM key)
 
         int firstLine = 0, lastLine = 0, left = 0, right = 0;
         GetNormalizedRect(firstLine, lastLine, left, right);
-        int cellLeft = 0, cellRight = 0, charOffset = 0;
-        GetCellAtX(newLine, left, cellLeft, cellRight, charOffset);
-        int lastLeft = 0, lastRight = 0, lastOffset = 0;
-        int rightProbe = right > left ? right - 1 : left;
-        GetCellAtX(newLine, rightProbe, lastLeft, lastRight, lastOffset);
+        bool curOnRight = s_block.curSnapX >= s_block.anchorSnapX;
+        int targetX = curOnRight ? right : left;
+        int snapX = targetX, snapOffset = 0;
+        SnapXAtLine(newLine, targetX, snapX, snapOffset);
         s_block.curLine = newLine;
-        s_block.curLeft = cellLeft;
-        s_block.curRight = lastRight;
+        s_block.curSnapX = snapX;
         InvalidateRect(hwnd, nullptr, FALSE);
         return true;
     }
@@ -1486,19 +1521,24 @@ void StartBlockDrag(HWND hwnd, int x, int y)
     ClearColumnCaretsInternal(false);
 
     int line = LineFromClientY(y);
-    int cellLeft = x, cellRight = x + GetSpaceWidth(), charOffset = 0;
-    GetCellAtX(line, x, cellLeft, cellRight, charOffset);
+    int snapX = x, snapOffset = 0;
+    SnapXAtLine(line, x, snapX, snapOffset);
 
     // Collapse the normal RichEdit selection while block selection is not yet
     // marked active, so EN_SELCHANGE does not immediately clear it.
-    CollapseSelectionAtCell(line, charOffset);
+    CollapseSelectionAtCell(line, snapOffset);
 
     s_block.anchorLine = line;
-    s_block.anchorLeft = cellLeft;
-    s_block.anchorRight = cellRight;
+    s_block.anchorX = x;
+    s_block.anchorY = y;
+    s_block.anchorSnapX = snapX;
     s_block.curLine = line;
-    s_block.curLeft = cellLeft;
-    s_block.curRight = cellRight;
+    s_block.curX = x;
+    s_block.curY = y;
+    s_block.curSnapX = snapX;
+    s_block.dragMode = 0;
+    s_block.previewX = snapX;
+    s_block.verticalPreview = false;
     s_block.active = true;
     s_block.dragging = true;
     s_block.suppressAltUp = true;
@@ -1512,14 +1552,67 @@ void UpdateBlockDrag(int x, int y)
 {
     if (!s_block.dragging) return;
     int line = LineFromClientY(y);
-    int cellLeft = x, cellRight = x + GetSpaceWidth(), charOffset = 0;
-    GetCellAtX(line, x, cellLeft, cellRight, charOffset);
-    if (line == s_block.curLine && cellLeft == s_block.curLeft &&
-        cellRight == s_block.curRight)
+    int snapX = x, snapOffset = 0;
+    SnapXAtLine(line, x, snapX, snapOffset);
+
+    int oldLine = s_block.curLine;
+    int oldSnapX = s_block.curSnapX;
+    int oldMode = s_block.dragMode;
+    int oldPreviewX = s_block.previewX;
+    bool oldPreview = s_block.verticalPreview;
+
+    s_block.curX = x;
+    s_block.curY = y;
+    s_block.curSnapX = snapX;
+
+    {
+        int dx = x >= s_block.anchorX ? x - s_block.anchorX : s_block.anchorX - x;
+        int dy = y >= s_block.anchorY ? y - s_block.anchorY : s_block.anchorY - y;
+        int halfColumn = GetSpaceWidth() / 2;
+        if (halfColumn < 1) halfColumn = 1;
+        bool snapChanged = snapX != s_block.anchorSnapX;
+
+        if (s_block.dragMode == 0 && (dx > 3 || dy > 3))
+        {
+            if (snapChanged && dx >= halfColumn)
+                s_block.dragMode = 2;
+            else if (dy > 3)
+                s_block.dragMode = 1;
+        }
+        else if (s_block.dragMode == 1)
+        {
+            // Crossing into another column starts a rectangular selection.
+            if (snapChanged && dx >= halfColumn)
+                s_block.dragMode = 2;
+        }
+        else if (s_block.dragMode == 2)
+        {
+            // Returning to the original column brings the vertical carets back.
+            if (!snapChanged && (line != s_block.anchorLine || dy > 3))
+                s_block.dragMode = 1;
+        }
+    }
+
+    if (s_block.dragMode == 1)
+    {
+        s_block.curLine = line;
+        s_block.verticalPreview = true;
+        s_block.previewX = s_block.anchorSnapX;
+    }
+    else
+    {
+        s_block.curLine = line;
+        s_block.verticalPreview = false;
+    }
+
+    bool changed = line != oldLine || oldMode != s_block.dragMode ||
+                   oldPreview != s_block.verticalPreview;
+    if (s_block.dragMode != 1)
+        changed = changed || snapX != oldSnapX;
+    if (s_block.verticalPreview && oldPreviewX != s_block.previewX)
+        changed = true;
+    if (!changed)
         return;
-    s_block.curLine = line;
-    s_block.curLeft = cellLeft;
-    s_block.curRight = cellRight;
     InvalidateRect(g.hEdit, nullptr, FALSE);
 }
 
@@ -1628,9 +1721,40 @@ LRESULT CALLBACK BlockEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                 int x = (short)LOWORD(lParam);
                 int y = (short)HIWORD(lParam);
                 UpdateBlockDrag(x, y);
+
+                // A vertical Alt-drag inside one column creates a column of
+                // insertion carets instead of a one-cell-wide selection.
+                bool makeColumnCarets = s_block.dragMode == 1;
+                int caretX = s_block.previewX;
+                int firstLine = s_block.anchorLine < s_block.curLine ?
+                                s_block.anchorLine : s_block.curLine;
+                int lastLine = s_block.anchorLine > s_block.curLine ?
+                               s_block.anchorLine : s_block.curLine;
+                bool hasRectangle = !makeColumnCarets && s_block.curSnapX != s_block.anchorSnapX;
+
                 s_block.dragging = false;
+                s_block.dragMode = 0;
+                s_block.verticalPreview = false;
                 if (GetCapture() == hwnd)
                     ReleaseCapture();
+                if (makeColumnCarets)
+                {
+                    int count = GetLineCountSafe();
+                    if (firstLine < 0) firstLine = 0;
+                    if (lastLine >= count) lastLine = count - 1;
+                    s_block.active = false;
+                    ClearColumnCaretsInternal(false);
+                    s_carets.active = true;
+                    s_carets.firstLine = firstLine;
+                    s_carets.lastLine = lastLine;
+                    s_carets.x = caretX;
+                }
+                else if (!hasRectangle)
+                {
+                    // Alt-click without horizontal movement is just a caret
+                    // placement, not an invisible zero-width block.
+                    s_block.active = false;
+                }
                 InvalidateRect(hwnd, nullptr, FALSE);
                 return 0;
             }
@@ -1809,7 +1933,12 @@ LRESULT CALLBACK BlockEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                                 PRF_CLIENT | PRF_ERASEBKGND);
                 PaintEditorDecorations(mem, width, height);
                 if (s_block.active)
-                    PaintBlockOverlay(mem);
+                {
+                    if (s_block.verticalPreview)
+                        PaintVerticalDragPreview(mem);
+                    else
+                        PaintBlockOverlay(mem);
+                }
                 if (s_carets.active)
                     PaintColumnCarets(mem);
                 BitBlt(hdc, 0, 0, width, height, mem, 0, 0, SRCCOPY);
@@ -1823,7 +1952,12 @@ LRESULT CALLBACK BlockEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                                 PRF_CLIENT | PRF_ERASEBKGND);
                 PaintEditorDecorations(hdc, width, height);
                 if (s_block.active)
-                    PaintBlockOverlay(hdc);
+                {
+                    if (s_block.verticalPreview)
+                        PaintVerticalDragPreview(hdc);
+                    else
+                        PaintBlockOverlay(hdc);
+                }
                 if (s_carets.active)
                     PaintColumnCarets(hdc);
             }

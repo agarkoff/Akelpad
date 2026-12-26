@@ -1,8 +1,10 @@
 #include "editor.h"
 #include <commctrl.h>
 #include <shellapi.h>
+#include <algorithm>
 #include <cwchar>
 #include <string>
+#include <vector>
 
 #define ID_EDIT   1001
 #define ID_STATUS 1002
@@ -174,6 +176,138 @@ static void ApplyStartupOptions()
         SendMessageW(g.hEdit, EM_SETTARGETDEVICE, (WPARAM)nullptr, 0);
     else
         SendMessageW(g.hEdit, EM_SETTARGETDEVICE, (WPARAM)nullptr, 1);
+}
+
+struct MonitorWorkArea
+{
+    RECT work;
+    bool primary;
+};
+
+static BOOL CALLBACK CollectMonitorProc(HMONITOR hMon, HDC, LPRECT, LPARAM lParam)
+{
+    std::vector<MonitorWorkArea>* list = (std::vector<MonitorWorkArea>*)lParam;
+    MONITORINFO mi = {};
+    mi.cbSize = sizeof(mi);
+    if (GetMonitorInfoW(hMon, &mi))
+    {
+        MonitorWorkArea item = {};
+        item.work = mi.rcWork;
+        item.primary = (mi.dwFlags & MONITORINFOF_PRIMARY) != 0;
+        list->push_back(item);
+    }
+    return TRUE;
+}
+
+static void GetSortedMonitors(std::vector<MonitorWorkArea>& monitors)
+{
+    monitors.clear();
+    EnumDisplayMonitors(nullptr, nullptr, CollectMonitorProc, (LPARAM)&monitors);
+    std::sort(monitors.begin(), monitors.end(), [](const MonitorWorkArea& a, const MonitorWorkArea& b)
+    {
+        if (a.primary != b.primary) return a.primary > b.primary;
+        if (a.work.left != b.work.left) return a.work.left < b.work.left;
+        return a.work.top < b.work.top;
+    });
+}
+
+static bool IsRectVisibleOnAnyMonitor(const RECT& rect)
+{
+    if (rect.right - rect.left < 200 || rect.bottom - rect.top < 100)
+        return false;
+    std::vector<MonitorWorkArea> monitors;
+    GetSortedMonitors(monitors);
+    for (const MonitorWorkArea& m : monitors)
+    {
+        RECT inter = {};
+        if (IntersectRect(&inter, &rect, &m.work))
+        {
+            int w = inter.right - inter.left;
+            int h = inter.bottom - inter.top;
+            if (w >= 120 && h >= 60)
+                return true;
+        }
+    }
+    return false;
+}
+
+static void PlaceWindowOnPreferredMonitor(HWND hWnd)
+{
+    std::vector<MonitorWorkArea> monitors;
+    GetSortedMonitors(monitors);
+    if (monitors.empty())
+        return;
+
+    int index = 0;
+    if (g.monitor >= 1)
+    {
+        index = g.monitor - 1;
+        if (index >= (int)monitors.size())
+            index = (int)monitors.size() - 1;
+    }
+    else if (monitors.size() > 1)
+    {
+        // First launch without saved placement: use the second monitor.
+        index = 1;
+    }
+
+    const RECT& work = monitors[(size_t)index].work;
+    int workW = work.right - work.left;
+    int workH = work.bottom - work.top;
+    if (workW <= 0 || workH <= 0)
+        return;
+
+    int width = workW - 120;
+    if (width > 1400) width = 1400;
+    if (width < 640) width = workW;
+    if (width > workW) width = workW;
+
+    int height = workH - 120;
+    if (height > 900) height = 900;
+    if (height < 480) height = workH;
+    if (height > workH) height = workH;
+
+    if (g.hasWindowRect)
+    {
+        int savedW = g.windowRect.right - g.windowRect.left;
+        int savedH = g.windowRect.bottom - g.windowRect.top;
+        if (savedW >= 200 && savedW <= workW) width = savedW;
+        if (savedH >= 100 && savedH <= workH) height = savedH;
+    }
+
+    int x = work.left + (workW - width) / 2;
+    int y = work.top + (workH - height) / 2;
+    SetWindowPos(hWnd, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+static bool RestoreWindowPlacement(HWND hWnd)
+{
+    if (!g.hasWindowRect || !IsRectVisibleOnAnyMonitor(g.windowRect))
+        return false;
+    int width = g.windowRect.right - g.windowRect.left;
+    int height = g.windowRect.bottom - g.windowRect.top;
+    SetWindowPos(hWnd, nullptr, g.windowRect.left, g.windowRect.top, width, height,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+    return true;
+}
+
+static bool ParseMonitorSwitch(const std::wstring& arg, int& monitor)
+{
+    const wchar_t* value = nullptr;
+    if (arg.rfind(L"/monitor:", 0) == 0)
+        value = arg.c_str() + 9;
+    else if (arg.rfind(L"--monitor=", 0) == 0)
+        value = arg.c_str() + 10;
+    else if (arg.rfind(L"/m:", 0) == 0)
+        value = arg.c_str() + 3;
+    if (!value || !*value)
+        return false;
+    wchar_t* end = nullptr;
+    long parsed = wcstol(value, &end, 10);
+    if (!end || *end != 0 || parsed < 0 || parsed > 32)
+        return false;
+    monitor = (int)parsed;
+    return true;
 }
 
 static LRESULT CALLBACK MainWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
@@ -493,6 +627,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow)
     LoadSettings();
 
     std::wstring startupPath;
+    int explicitMonitor = -1;
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (argv)
@@ -500,12 +635,25 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow)
         for (int i = 1; i < argc; ++i)
         {
             if (!argv[i] || !argv[i][0]) continue;
-            if (argv[i][0] == L'/' && (argv[i][1] == L'p' || argv[i][1] == L'P'))
+            std::wstring arg = argv[i];
+            int parsedMonitor = 0;
+            if (ParseMonitorSwitch(arg, parsedMonitor))
+            {
+                explicitMonitor = parsedMonitor;
+                continue;
+            }
+            if (arg[0] == L'/' && arg.size() >= 2 &&
+                (arg[1] == L'p' || arg[1] == L'P'))
                 continue; // legacy /p switch, ignored
-            startupPath = argv[i];
-            break;
+            if (startupPath.empty())
+                startupPath = arg;
         }
         LocalFree(argv);
+    }
+    if (explicitMonitor >= 0)
+    {
+        g.monitor = explicitMonitor;
+        SaveSettings();
     }
 
     // If the user prefers reusing a window, focus an already opened file.
@@ -551,10 +699,19 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow)
                                 nullptr, nullptr, hInstance, nullptr);
     if (!hWnd) return 0;
 
+    bool restoredPlacement = false;
+    if (explicitMonitor < 0)
+        restoredPlacement = RestoreWindowPlacement(hWnd);
+    if (!restoredPlacement)
+        PlaceWindowOnPreferredMonitor(hWnd);
+
     if (!startupPath.empty())
         OpenStartupFile(startupPath);
 
-    ShowWindow(hWnd, nCmdShow);
+    int showCommand = nCmdShow;
+    if (restoredPlacement && g.windowMaximized)
+        showCommand = SW_SHOWMAXIMIZED;
+    ShowWindow(hWnd, showCommand);
     UpdateWindow(hWnd);
     if (g.hEdit) SetFocus(g.hEdit);
 
