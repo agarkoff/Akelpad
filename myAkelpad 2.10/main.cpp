@@ -332,14 +332,15 @@ static LRESULT CALLBACK MainWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
             int dpi = hdc ? GetDeviceCaps(hdc, LOGPIXELSX) : 96;
             if (hdc) ReleaseDC(hWnd, hdc);
             if (dpi <= 0) dpi = 96;
-            int parts[5] = {
+            int parts[6] = {
                 MulDiv(90, dpi, 96),
                 MulDiv(170, dpi, 96),
                 MulDiv(340, dpi, 96),
                 MulDiv(500, dpi, 96),
+                MulDiv(660, dpi, 96),
                 -1
             };
-            SendMessageW(g.hStatus, SB_SETPARTS, 5, (LPARAM)parts);
+            SendMessageW(g.hStatus, SB_SETPARTS, 6, (LPARAM)parts);
 
             LoadLibraryW(L"Msftedit.dll");
             g.hEdit = CreateWindowExW(0, MSFTEDIT_CLASS, L"",
@@ -570,6 +571,10 @@ static LRESULT CALLBACK MainWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
                 {
                     g.insertMode = !g.insertMode;
                     UpdateStatus();
+                }
+                else if (mm->dwItemSpec == 4)
+                {
+                    SearchFindNext();
                 }
                 return 0;
             }

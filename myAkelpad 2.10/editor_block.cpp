@@ -2126,6 +2126,106 @@ void RefreshEditorView()
         InvalidateRect(s_hGutter, nullptr, FALSE);
 }
 
+void ScrollRangeIntoView(long cpMin, long cpMax)
+{
+    if (!g.hEdit || cpMin < 0) return;
+    if (cpMax < cpMin) cpMax = cpMin;
+    if (cpMax == cpMin) cpMax = cpMin;
+
+    LRESULT firstLineResult = SendMessageW(g.hEdit, EM_EXLINEFROMCHAR, 0, (LPARAM)cpMin);
+    int firstLine = firstLineResult < 0 ? 0 : (int)firstLineResult;
+    long lastCp = cpMax > cpMin ? cpMax - 1 : cpMin;
+    LRESULT lastLineResult = SendMessageW(g.hEdit, EM_EXLINEFROMCHAR, 0, (LPARAM)lastCp);
+    int lastLine = lastLineResult < 0 ? firstLine : (int)lastLineResult;
+    if (lastLine < firstLine) lastLine = firstLine;
+
+    int count = GetLineCountSafe();
+    if (firstLine >= count) firstLine = count - 1;
+    if (lastLine >= count) lastLine = count - 1;
+
+    RECT rc = {};
+    GetClientRect(g.hEdit, &rc);
+    int clientWidth = rc.right - rc.left;
+    int clientHeight = rc.bottom - rc.top;
+    if (clientWidth <= 0 || clientHeight <= 0) return;
+
+    int firstVisible = (int)SendMessageW(g.hEdit, EM_GETFIRSTVISIBLELINE, 0, 0);
+    int visibleLast = LineFromY(rc.bottom - 1);
+    // LineFromY may return a line with only a few pixels visible at the
+    // bottom edge; such a line is not really readable.
+    int lineHeight = GetFontLineHeight();
+    if (lineHeight <= 0) lineHeight = 16;
+    while (visibleLast > firstVisible)
+    {
+        int top = GetLineTop(visibleLast);
+        if (top >= 0 && top + lineHeight <= rc.bottom)
+            break;
+        --visibleLast;
+    }
+
+    bool visible = firstLine >= firstVisible && lastLine <= visibleLast;
+    if (visible)
+    {
+        // Avoid leaving the match on the very edge of the viewport where it
+        // can look clipped while the caret/selection is still "visible".
+        if (firstLine <= firstVisible && firstVisible > 0)
+            visible = false;
+        if (lastLine >= visibleLast && visibleLast < count - 1)
+            visible = false;
+    }
+    if (!visible)
+    {
+        int desiredFirst = firstLine - 2;
+        if (desiredFirst < 0) desiredFirst = 0;
+        int delta = desiredFirst - firstVisible;
+        if (delta != 0)
+            SendMessageW(g.hEdit, EM_LINESCROLL, 0, (LPARAM)(INT_PTR)delta);
+    }
+
+    // Horizontal position: use the match start/end positions after the vertical
+    // scroll. Show the whole match when it fits, otherwise show its beginning.
+    int startX = 0, startY = 0;
+    GetCharPosition((int)cpMin, startX, startY);
+    int endX = startX;
+    int endY = startY;
+    GetCharPosition((int)cpMax, endX, endY);
+    if (endX <= startX)
+    {
+        long length = cpMax - cpMin;
+        if (length <= 0) length = 1;
+        int spaceWidth = GetSpaceWidth();
+        endX = startX + (int)length * spaceWidth;
+    }
+
+    // Text starts to the right of the line-number gutter, so the left margin
+    // must be counted from the actual text origin, not from client x = 0.
+    int leftBound = s_appliedLeftMargin;
+    if (leftBound < s_gutterWidth + 1)
+        leftBound = s_gutterWidth + 1;
+    int rightBound = clientWidth - 24;
+    int targetLeft = leftBound + 12;
+    int matchWidth = endX - startX;
+    bool horizontalVisible = false;
+    if (matchWidth <= rightBound - leftBound)
+        horizontalVisible = startX >= leftBound && endX <= rightBound;
+    else
+        horizontalVisible = startX >= leftBound && startX <= clientWidth - 120;
+
+    if (!horizontalVisible)
+    {
+        POINT scrollPos = {};
+        SendMessageW(g.hEdit, EM_GETSCROLLPOS, 0, (LPARAM)&scrollPos);
+        int desiredX = (int)scrollPos.x + startX - targetLeft;
+        if (desiredX < 0) desiredX = 0;
+        if (desiredX != scrollPos.x)
+        {
+            POINT target = { desiredX, scrollPos.y };
+            SendMessageW(g.hEdit, EM_SETSCROLLPOS, 0, (LPARAM)&target);
+        }
+    }
+    RefreshEditorView();
+}
+
 void BlockSelectionClear()
 {
     ClearBlockInternal(true);

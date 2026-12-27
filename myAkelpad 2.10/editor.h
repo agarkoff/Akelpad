@@ -115,6 +115,7 @@ void InitBlockSelection();
 void ShutdownBlockSelection();
 bool BlockSelectionActive();
 void BlockSelectionRefresh();
+void ScrollRangeIntoView(long cpMin, long cpMax);
 void UpdateEditorGutter();
 void RefreshEditorView();
 int GetCaretLineIndex();
@@ -160,6 +161,8 @@ void SearchFindNext();
 void SearchFindOther();
 void SearchReplace();
 void SearchGoToLine();
+void RefreshSearchHighlights();
+bool CollectSearchMatches(std::vector<CHARRANGE>& matches);
 
 void SettingsFont();
 void SettingsTab();

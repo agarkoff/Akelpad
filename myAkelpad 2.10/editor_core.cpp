@@ -17,6 +17,11 @@ static_assert(sizeof(RecentFilePosition) == 4 * sizeof(LONG),
 
 static const UINT_PTR IDT_HIGHLIGHT = 1;
 
+static std::vector<CHARRANGE> s_searchMatches;
+static bool s_searchQueryActive = false;
+
+static const COLORREF kSearchMatchBackColor = RGB(255, 238, 140);
+
 static int GetScreenDpiY()
 {
     HDC hdc = GetDC(nullptr);
@@ -110,9 +115,10 @@ static void ApplyDefaultCharFormat(bool includeFont)
     const SyntaxTheme& theme = GetSyntaxTheme(DefaultSyntaxThemeIndex());
     CHARFORMAT2W cf = {};
     cf.cbSize = sizeof(cf);
-    cf.dwMask = CFM_COLOR | CFM_BOLD | CFM_ITALIC;
+    cf.dwMask = CFM_COLOR | CFM_BOLD | CFM_ITALIC | CFM_BACKCOLOR;
     cf.dwEffects = 0;
     cf.crTextColor = theme.foreground;
+    cf.crBackColor = theme.background;
     if (includeFont)
     {
         cf.dwMask |= CFM_FACE | CFM_SIZE | CFM_CHARSET;
@@ -187,9 +193,64 @@ void CancelHighlightTimer()
 
 void ScheduleHighlight()
 {
-    if (!g.highlight || !g.hMain) return;
+    if (!g.hMain) return;
     if (!g.highlightTimer)
         g.highlightTimer = SetTimer(g.hMain, IDT_HIGHLIGHT, 160, nullptr);
+}
+
+static void ApplySearchBackgrounds(ITextRange* full)
+{
+    if (!full) return;
+    const SyntaxTheme& theme = GetSyntaxTheme(DefaultSyntaxThemeIndex());
+    ITextFont* font = nullptr;
+    if (SUCCEEDED(full->GetFont(&font)) && font)
+    {
+        font->SetBackColor((long)theme.background);
+        font->Release();
+    }
+    for (const CHARRANGE& match : s_searchMatches)
+    {
+        if (match.cpMax <= match.cpMin) continue;
+        full->SetRange(match.cpMin, match.cpMax);
+        ITextFont* f = nullptr;
+        if (SUCCEEDED(full->GetFont(&f)) && f)
+        {
+            f->SetBackColor((long)kSearchMatchBackColor);
+            f->Release();
+        }
+    }
+}
+
+void RefreshSearchHighlights()
+{
+    if (!g.hEdit || g.inHighlight) return;
+    g.inHighlight = true;
+
+    std::vector<CHARRANGE> searchMatches;
+    s_searchQueryActive = CollectSearchMatches(searchMatches);
+    s_searchMatches.swap(searchMatches);
+
+    TomDoc td;
+    if (td.Open(g.hEdit))
+    {
+        long count = 0;
+        td.doc->Undo(tomSuspend, &count);
+        long frozen = 0;
+        td.doc->Freeze(&frozen);
+        ApplySearchBackgrounds(td.full);
+        td.doc->Unfreeze(&frozen);
+        td.doc->Undo(tomResume, &count);
+    }
+    else
+    {
+        ApplyDefaultCharFormat(false);
+    }
+
+    g.inHighlight = false;
+    if (!g.modified)
+        SendMessageW(g.hEdit, EM_SETMODIFY, FALSE, 0);
+    UpdateStatus();
+    RefreshEditorView();
 }
 
 void HighlightNow()
@@ -207,6 +268,10 @@ void HighlightNow()
         if (!text.empty())
             HighlightText(text, g.language, theme, runs);
     }
+
+    std::vector<CHARRANGE> searchMatches;
+    s_searchQueryActive = CollectSearchMatches(searchMatches);
+    s_searchMatches.swap(searchMatches);
 
     TomDoc td;
     if (td.Open(g.hEdit))
@@ -243,6 +308,8 @@ void HighlightNow()
             }
         }
 
+        ApplySearchBackgrounds(td.full);
+
         td.doc->Unfreeze(&frozen);
         td.doc->Undo(tomResume, &count);
     }
@@ -257,6 +324,7 @@ void HighlightNow()
     // is left untouched.
     if (!g.modified)
         SendMessageW(g.hEdit, EM_SETMODIFY, FALSE, 0);
+    UpdateStatus();
     RefreshEditorView();
 }
 
@@ -333,7 +401,46 @@ void UpdateStatus()
     SendMessageW(g.hStatus, SB_SETTEXTW, 1, (LPARAM)(g.insertMode ? L"Вставка" : L"Замена"));
     SendMessageW(g.hStatus, SB_SETTEXTW, 2, (LPARAM)LanguageName(g.language));
     SendMessageW(g.hStatus, SB_SETTEXTW, 3, (LPARAM)EncodingDisplayName());
-    SendMessageW(g.hStatus, SB_SETTEXTW, 4, (LPARAM)(g.modified ? L"Изменён" : L""));
+
+    wchar_t searchBuf[64] = L"";
+    if (s_searchQueryActive)
+    {
+        int total = (int)s_searchMatches.size();
+        int active = -1;
+        if (total > 0)
+        {
+            if (cr.cpMin != cr.cpMax)
+            {
+                for (int i = 0; i < total; ++i)
+                {
+                    if (cr.cpMin == s_searchMatches[(size_t)i].cpMin &&
+                        cr.cpMax == s_searchMatches[(size_t)i].cpMax)
+                    {
+                        active = i;
+                        break;
+                    }
+                }
+            }
+            if (active < 0)
+            {
+                for (int i = 0; i < total; ++i)
+                {
+                    if (cr.cpMin >= s_searchMatches[(size_t)i].cpMin &&
+                        cr.cpMin < s_searchMatches[(size_t)i].cpMax)
+                    {
+                        active = i;
+                        break;
+                    }
+                }
+            }
+        }
+        if (active >= 0)
+            wsprintfW(searchBuf, L"%d из %d", active + 1, total);
+        else
+            wsprintfW(searchBuf, L"Найдено: %d", total);
+    }
+    SendMessageW(g.hStatus, SB_SETTEXTW, 4, (LPARAM)searchBuf);
+    SendMessageW(g.hStatus, SB_SETTEXTW, 5, (LPARAM)(g.modified ? L"Изменён" : L""));
 }
 
 void SetDocumentModified(bool modified)

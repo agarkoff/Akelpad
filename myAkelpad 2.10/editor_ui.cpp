@@ -358,6 +358,27 @@ static bool FindInBounds(long start, bool forward, long lo, long hi,
     return true;
 }
 
+bool CollectSearchMatches(std::vector<CHARRANGE>& matches)
+{
+    matches.clear();
+    std::wstring pattern;
+    if (!GetSearchPattern(pattern) || pattern.empty())
+        return false;
+
+    long start = 0;
+    for (;;)
+    {
+        CHARRANGE found = {};
+        if (!FindInBounds(start, true, 0, -1, pattern, found))
+            break;
+        if (found.cpMax <= found.cpMin || found.cpMax <= start)
+            break;
+        matches.push_back(found);
+        start = found.cpMax;
+    }
+    return true;
+}
+
 static bool PerformFind(bool forward, bool showNotFound)
 {
     std::wstring pattern;
@@ -385,7 +406,7 @@ static bool PerformFind(bool forward, bool showNotFound)
         return false;
     }
     SendMessageW(g.hEdit, EM_EXSETSEL, 0, (LPARAM)&found);
-    SendMessageW(g.hEdit, EM_SCROLLCARET, 0, 0);
+    ScrollRangeIntoView(found.cpMin, found.cpMax);
     UpdateStatus();
     return true;
 }
@@ -446,7 +467,13 @@ static INT_PTR CALLBACK FindDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM l
 void SearchFind()
 {
     if (DialogBoxParamW(g.hInstance, MAKEINTRESOURCEW(IDD_FIND), g.hMain, FindDlgProc, 0) == 1)
+    {
         PerformFind((g_searchFlags & FR_DOWN) != 0, true);
+        // The query or its options may have changed; update all-occurrence
+        // highlighting without re-running the syntax highlighter.
+        RefreshSearchHighlights();
+        UpdateStatus();
+    }
 }
 
 void SearchFindNext()
